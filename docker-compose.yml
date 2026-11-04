@@ -1,0 +1,112 @@
+name: esg-command
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: esg
+      POSTGRES_PASSWORD: esg_local_dev
+      POSTGRES_DB: esg_command
+    ports:
+      - "5433:5432"   # offset from 5432 to avoid clashing with a host Postgres
+    volumes:
+      - esg_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U esg -d esg_command"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # S3-compatible object storage for SPEC.md §5.8a (presigned uploads), local
+  # dev only. MinIO was the original plan but its Docker images are no longer
+  # freely pullable (licensing change, confirmed this session: `docker pull
+  # minio/minio` -> 404, `docker pull quay.io/minio/minio` -> 401 unauthorized).
+  # LocalStack's S3 service is the freely-pullable substitute used in the test
+  # suite too (see backend/tests/conftest.py) — same boto3 client code path as
+  # real AWS S3 in production, only S3_ENDPOINT_URL differs.
+  localstack:
+    image: localstack/localstack:2.0.1
+    restart: unless-stopped
+    environment:
+      SERVICES: s3
+      DEFAULT_REGION: us-east-1
+    ports:
+      - "4566:4566"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:4566/_localstack/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  s3-bucket-init:
+    image: amazon/aws-cli:2.17.62
+    depends_on:
+      localstack:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ["sh", "-c"]
+    command:
+      - "aws --endpoint-url=http://localstack:4566 s3 mb s3://esg-documents || true"
+    # One-shot: creates the dev bucket, then exits. `|| true` makes a rerun
+    # (bucket already exists) a no-op instead of a compose-up failure.
+
+  backend:
+    build:
+      context: .                  # repo root — Dockerfile needs .claude/work/SCHEMA.sql, see backend/Dockerfile
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://esg:esg_local_dev@postgres:5432/esg_command
+      # Only consulted once, at /auth/microsoft/exchange time — never per-request (SPEC.md §4/D9).
+      # Names below MUST match backend/app/core/config.py's Settings fields exactly —
+      # pydantic-settings has no defaults for these two, a mismatch fails the container at startup.
+      EA_PLATFORM_BASE_URL: https://dev-siteops-platform.transvolt.org/api/v1
+      JWT_SECRET_KEY: esg_local_dev_secret_change_me_min_32_bytes   # local dev only — >=32 bytes (HMAC-SHA256 minimum, see pyjwt's InsecureKeyLengthWarning)
+      JWT_ALGORITHM: HS256
+      CORS_ORIGINS: http://localhost:5173,http://localhost:4173
+      # SPEC.md §5.8a — presigned uploads. Deliberately the HOST-mapped address
+      # (localhost:4566), not the internal docker-network hostname
+      # (localstack:4566) — generate_presigned_post/url are pure local HMAC
+      # signing (no network call to S3 needed), but the resulting URL is
+      # embedded with whatever host is configured here, and that URL must be
+      # reachable by whoever actually uploads (a browser, curl from the host),
+      # which can't resolve the internal "localstack" hostname.
+      S3_ENDPOINT_URL: http://localhost:4566
+      S3_BUCKET: esg-documents
+      S3_ACCESS_KEY_ID: test
+      S3_SECRET_ACCESS_KEY: test
+      S3_REGION: us-east-1
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3-bucket-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile        # existing root Dockerfile (TanStack Start, vite preview)
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: http://localhost:8000/api/v1
+    ports:
+      - "4173:4173"
+    depends_on:
+      - backend
+    # Frontend does not yet call the backend (Phase 2 of the roadmap wires it up) —
+    # this service runs the existing mocked app unchanged; env var is forward-looking.
+
+volumes:
+  esg_postgres_data:

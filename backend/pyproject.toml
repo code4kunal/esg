@@ -1,0 +1,54 @@
+[project]
+name = "esg-backend"
+version = "0.1.0"
+description = "ESG Command Module backend — RBAC, intake, and aggregation API (Phase 1)"
+requires-python = ">=3.12"
+# Verified in Phase 1/GROUND by actually `pip install`-ing each package inside a
+# python:3.12-slim container and confirming resolved version + key API signatures
+# (see .claude/work/SPEC.md "## Verified APIs"). Ranges below are deliberately wide
+# for 0.x packages (fastapi/httpx/asyncpg) — a narrow caret-style pin would lock to
+# a single stale 0.x minor version; using >=,<1.0.0 instead tracks the actual
+# release cadence of libraries that haven't hit 1.0 yet.
+dependencies = [
+  "fastapi>=0.115,<1.0.0",                  # verified installable: 0.162.0
+  "uvicorn[standard]>=0.32,<1.0.0",         # verified installable: 0.54.0
+  "sqlalchemy[asyncio]>=2.0,<3.0.0",        # verified installable: 2.1.6 — [asyncio] extra REQUIRED (pulls greenlet; plain sqlalchemy alone raises ImportError on any async import)
+  "asyncpg>=0.30,<1.0.0",                   # verified installable: 0.32.0
+  "alembic>=1.14,<2.0.0",                   # verified installable: 1.20.1
+  "pydantic>=2.9,<3.0.0",                   # verified installable: 2.14.2
+  "pydantic-settings>=2.6,<3.0.0",          # verified installable: 2.16.2
+  "httpx>=0.27,<1.0.0",                     # verified installable: 0.28.1
+  "argon2-cffi>=25.1,<26.0.0",              # verified installable: 25.1.0
+  "pyjwt>=2.9,<3.0.0",                      # verified installable: 2.15.1. jwt.encode()'s `algorithm` param has NO safe default — must always pass algorithm="HS256" explicitly (SPEC.md §4/D9)
+  "boto3>=1.43,<2.0.0",                     # verified installable: 1.43.123 — presigned S3 POST/GET for file uploads (SPEC.md §5.8a). generate_presigned_url is local HMAC signing, no network call, so sync boto3 in an async endpoint is fine.
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=9.2,<10.0.0",                    # verified installable: 9.2.0
+  "pytest-asyncio>=1.4,<2.0.0",             # verified installable: 1.4.1 — 1.x config API, not the 0.x asyncio_mode pattern
+  "ruff>=0.17,<1.0.0",                      # verified installable: 0.17.3
+  "testcontainers[postgres,localstack]>=4.15,<5.0.0",  # verified installable: 4.15.0 — real postgres:16-alpine + localstack (S3 service only, see conftest.py) for the test suite. MinIO was tried first but its Docker images are no longer freely pullable (licensing change) — confirmed by a direct `docker pull` 401/404 this session, not assumed.
+  "psycopg[binary]>=3.2,<4.0.0",            # verified installable: 3.3.7 — sync driver used only by tests/conftest.py
+]
+
+[tool.pytest.ini_options]
+# `tests/` has no __init__.py, so pytest's default import mode inserts only
+# `tests/` onto sys.path, not `backend/` itself — `app` (this project's own
+# package, under backend/app/) would otherwise be unimportable from inside
+# the test run. `pythonpath = ["."]` is pytest's built-in (core, no plugin)
+# mechanism for this, relative to backend/ (where pytest is invoked from).
+pythonpath = ["."]
+# pytest-asyncio 1.4.x uses the 1.x config API (no more 0.x `asyncio_mode = "auto"` magic) —
+# verified this session: strict mode + explicit `asyncio_default_fixture_loop_scope` avoids the
+# PytestDeprecationWarning pytest-asyncio 1.4.1 emits when the fixture loop scope is unset.
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]

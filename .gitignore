@@ -37,3 +37,11 @@ Fleet Insights Pro/
 *.sln
 *.sw?
 .vercel
+
+# Python backend
+backend/.venv*/
+backend/__pycache__/
+backend/**/__pycache__/
+backend/.pytest_cache/
+backend/.ruff_cache/
+backend/*.egg-info/
