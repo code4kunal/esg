@@ -1,6 +1,6 @@
-import React from 'react';
-import { Users, UserCheck, ShieldCheck, HeartPulse, Clock, Sparkles } from 'lucide-react';
-import { SocialAggregateKpis } from '@/lib/esg-social-monitoring-adapter';
+import React from "react";
+import { Users, UserCheck, ShieldCheck, HeartPulse, Clock, Sparkles } from "lucide-react";
+import { SocialAggregateKpis } from "@/lib/esg-social-monitoring-adapter";
 
 interface SocialKpiCardsRowProps {
   kpis: SocialAggregateKpis;
@@ -28,7 +28,10 @@ export function SocialKpiCardsRow({ kpis }: SocialKpiCardsRowProps) {
             </span>
             <span className="text-[13px] font-semibold text-muted-foreground">commuters</span>
           </div>
-          <p className="text-[11px] text-muted-foreground mt-1 truncate" title={kpis.reportingNotes.passengers}>
+          <p
+            className="text-[11px] text-muted-foreground mt-1 truncate"
+            title={kpis.reportingNotes.passengers}
+          >
             {kpis.reportingNotes.passengers}
           </p>
         </div>
@@ -51,7 +54,10 @@ export function SocialKpiCardsRow({ kpis }: SocialKpiCardsRowProps) {
             </span>
             <span className="text-[13px] font-semibold text-muted-foreground">personnel</span>
           </div>
-          <p className="text-[11px] text-muted-foreground mt-1 truncate" title={kpis.reportingNotes.workforce}>
+          <p
+            className="text-[11px] text-muted-foreground mt-1 truncate"
+            title={kpis.reportingNotes.workforce}
+          >
             {kpis.totalDrivers} Drivers · {kpis.totalTechnicians} Techs
           </p>
         </div>

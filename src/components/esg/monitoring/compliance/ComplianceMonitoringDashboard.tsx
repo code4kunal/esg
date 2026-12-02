@@ -1,22 +1,22 @@
-import React, { useState, useMemo } from 'react';
-import { Calendar, FileBadge, Download } from 'lucide-react';
-import { toast } from 'sonner';
-import { RECORDS, inScope, recordState, type ComplianceRecord } from '@/lib/esg-data';
+import React, { useState, useMemo } from "react";
+import { Calendar, FileBadge, Download } from "lucide-react";
+import { toast } from "sonner";
+import { RECORDS, inScope, recordState, type ComplianceRecord } from "@/lib/esg-data";
 import {
   computeComplianceKpis,
   INITIAL_COMPLIANCE_FILTERS,
   type ComplianceFilterState,
-} from '@/lib/esg-compliance-adapter';
-import { exportToXlsx } from '@/lib/export-xlsx';
-import { Button } from '@/components/ui/button';
-import { useEsg } from '../../primitives';
-import { ComplianceDashboardFilters } from './ComplianceDashboardFilters';
-import { ComplianceKpiCardsRow } from './ComplianceKpiCardsRow';
-import { ComplianceOperationalCharts } from './ComplianceOperationalCharts';
-import { ComplianceRiskCharts } from './ComplianceRiskCharts';
-import { ComplianceComparisonTable } from './ComplianceComparisonTable';
-import { ComplianceDataCoverageGrid } from './ComplianceDataCoverageGrid';
-import { ComplianceSourceIssuesList } from './ComplianceSourceIssuesList';
+} from "@/lib/esg-compliance-adapter";
+import { exportToXlsx } from "@/lib/export-xlsx";
+import { Button } from "@/components/ui/button";
+import { useEsg } from "../../primitives";
+import { ComplianceDashboardFilters } from "./ComplianceDashboardFilters";
+import { ComplianceKpiCardsRow } from "./ComplianceKpiCardsRow";
+import { ComplianceOperationalCharts } from "./ComplianceOperationalCharts";
+import { ComplianceRiskCharts } from "./ComplianceRiskCharts";
+import { ComplianceComparisonTable } from "./ComplianceComparisonTable";
+import { ComplianceDataCoverageGrid } from "./ComplianceDataCoverageGrid";
+import { ComplianceSourceIssuesList } from "./ComplianceSourceIssuesList";
 
 export function ComplianceMonitoringDashboard() {
   const { scope, openRecord } = useEsg();
@@ -35,38 +35,38 @@ export function ComplianceMonitoringDashboard() {
     openRecord(r.id);
   };
 
-  const handleKpiFilterClick = (st: 'all' | 'valid' | 'expiring' | 'overdue') => {
+  const handleKpiFilterClick = (st: "all" | "valid" | "expiring" | "overdue") => {
     setFilters((prev) => ({ ...prev, status: st }));
   };
 
   const handleExportAll = () => {
     if (allScopedRecords.length === 0) {
-      toast.error('No compliance records available to export.');
+      toast.error("No compliance records available to export.");
       return;
     }
 
     exportToXlsx(
-      'projects-compliance-monitoring-report',
+      "projects-compliance-monitoring-report",
       [
-        { key: 'Item', header: 'Compliance Item' },
-        { key: 'RefNo', header: 'Ref No' },
-        { key: 'Authority', header: 'Authority' },
-        { key: 'ExpiryDate', header: 'Expiry Date' },
-        { key: 'Status', header: 'Status' },
-        { key: 'Renewal', header: 'Renewal Status' },
+        { key: "Item", header: "Compliance Item" },
+        { key: "RefNo", header: "Ref No" },
+        { key: "Authority", header: "Authority" },
+        { key: "ExpiryDate", header: "Expiry Date" },
+        { key: "Status", header: "Status" },
+        { key: "Renewal", header: "Renewal Status" },
       ],
       allScopedRecords.map((r) => ({
         Item: r.typeKey,
         RefNo: r.refNo,
         Authority: r.authority,
-        ExpiryDate: r.expiryDate ?? 'Perpetual',
+        ExpiryDate: r.expiryDate ?? "Perpetual",
         Status: recordState(r),
-        Renewal: r.renewal === 'initiated' ? 'In Progress' : 'None',
+        Renewal: r.renewal === "initiated" ? "In Progress" : "None",
       })),
-      'Compliance Status',
+      "Compliance Status",
     );
 
-    toast.success('Compliance Report Exported', {
+    toast.success("Compliance Report Exported", {
       description: `${allScopedRecords.length} records exported to Excel.`,
     });
   };
@@ -87,7 +87,8 @@ export function ComplianceMonitoringDashboard() {
             </span>
           </div>
           <p className="text-[12.5px] text-muted-foreground mt-0.5">
-            Monitor statutory permits, licenses, site compliance clocks, and renewal filings across project SPVs and depots.
+            Monitor statutory permits, licenses, site compliance clocks, and renewal filings across
+            project SPVs and depots.
           </p>
           <p className="text-[11.5px] font-medium text-muted-foreground/80 mt-1 flex items-center gap-1.5">
             <Calendar className="h-3.5 w-3.5 text-primary" /> {coverageSubtitle}
@@ -114,22 +115,13 @@ export function ComplianceMonitoringDashboard() {
       />
 
       {/* KPI Cards Row (5 Cards) */}
-      <ComplianceKpiCardsRow
-        kpis={kpis}
-        onFilterClick={handleKpiFilterClick}
-      />
+      <ComplianceKpiCardsRow kpis={kpis} onFilterClick={handleKpiFilterClick} />
 
       {/* Operational Charts */}
-      <ComplianceOperationalCharts
-        records={allScopedRecords}
-        filters={filters}
-      />
+      <ComplianceOperationalCharts records={allScopedRecords} filters={filters} />
 
       {/* Risk & Regulator Matrix */}
-      <ComplianceRiskCharts
-        records={allScopedRecords}
-        filters={filters}
-      />
+      <ComplianceRiskCharts records={allScopedRecords} filters={filters} />
 
       {/* Item Comparison Table */}
       <ComplianceComparisonTable
@@ -139,10 +131,7 @@ export function ComplianceMonitoringDashboard() {
       />
 
       {/* Data Coverage Grid */}
-      <ComplianceDataCoverageGrid
-        allRecords={allScopedRecords}
-        filters={filters}
-      />
+      <ComplianceDataCoverageGrid allRecords={allScopedRecords} filters={filters} />
 
       {/* Critical Escalations Queue */}
       <ComplianceSourceIssuesList

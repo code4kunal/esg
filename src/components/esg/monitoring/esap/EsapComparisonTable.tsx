@@ -1,10 +1,17 @@
-import React, { useState, useMemo } from 'react';
-import { Search, Eye, ArrowUpDown, Link2, FileSpreadsheet } from 'lucide-react';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import { exportToXlsx } from '@/lib/export-xlsx';
+import React, { useState, useMemo } from "react";
+import { Search, Eye, ArrowUpDown, Link2, FileSpreadsheet } from "lucide-react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { exportToXlsx } from "@/lib/export-xlsx";
 import {
   daysUntil,
   esapSourceLabel,
@@ -12,8 +19,8 @@ import {
   fmtDate,
   personById,
   type EsapAction,
-} from '@/lib/esg-data';
-import { getFilteredEsapActions, type EsapFilterState } from '@/lib/esg-esap-adapter';
+} from "@/lib/esg-data";
+import { getFilteredEsapActions, type EsapFilterState } from "@/lib/esg-esap-adapter";
 
 interface EsapComparisonTableProps {
   allActions: EsapAction[];
@@ -26,8 +33,8 @@ export function EsapComparisonTable({
   filters,
   onSelectActionDetails,
 }: EsapComparisonTableProps) {
-  const [search, setSearch] = useState('');
-  const [sortField, setSortField] = useState<'action' | 'due' | 'severity' | 'status'>('due');
+  const [search, setSearch] = useState("");
+  const [sortField, setSortField] = useState<"action" | "due" | "severity" | "status">("due");
   const [sortAsc, setSortAsc] = useState(true);
 
   const actions = useMemo(() => {
@@ -47,26 +54,26 @@ export function EsapComparisonTable({
         );
       })
       .sort((a, b) => {
-        if (sortField === 'action') {
+        if (sortField === "action") {
           return sortAsc ? a.action.localeCompare(b.action) : b.action.localeCompare(a.action);
         }
-        if (sortField === 'due') {
+        if (sortField === "due") {
           return sortAsc ? a.due.localeCompare(b.due) : b.due.localeCompare(a.due);
         }
-        if (sortField === 'severity') {
+        if (sortField === "severity") {
           const weight = { major: 3, minor: 2, observation: 1 };
-          const wA = weight[a.severity ?? 'minor'];
-          const wB = weight[b.severity ?? 'minor'];
+          const wA = weight[a.severity ?? "minor"];
+          const wB = weight[b.severity ?? "minor"];
           return sortAsc ? wA - wB : wB - wA;
         }
-        if (sortField === 'status') {
+        if (sortField === "status") {
           return sortAsc ? a.status.localeCompare(b.status) : b.status.localeCompare(a.status);
         }
         return 0;
       });
   }, [allActions, filters, search, sortField, sortAsc]);
 
-  const toggleSort = (field: 'action' | 'due' | 'severity' | 'status') => {
+  const toggleSort = (field: "action" | "due" | "severity" | "status") => {
     if (sortField === field) {
       setSortAsc(!sortAsc);
     } else {
@@ -77,16 +84,16 @@ export function EsapComparisonTable({
 
   const handleExport = () => {
     exportToXlsx(
-      'esap-register-report',
+      "esap-register-report",
       [
-        { key: 'Action', header: 'Action Item' },
-        { key: 'Finding', header: 'Origin Finding' },
-        { key: 'Source', header: 'Source' },
-        { key: 'Owner', header: 'Owner' },
-        { key: 'Due', header: 'Target Due Date' },
-        { key: 'Severity', header: 'Risk Severity' },
-        { key: 'Status', header: 'Status' },
-        { key: 'NC Ref', header: 'NC Ref' },
+        { key: "Action", header: "Action Item" },
+        { key: "Finding", header: "Origin Finding" },
+        { key: "Source", header: "Source" },
+        { key: "Owner", header: "Owner" },
+        { key: "Due", header: "Target Due Date" },
+        { key: "Severity", header: "Risk Severity" },
+        { key: "Status", header: "Status" },
+        { key: "NC Ref", header: "NC Ref" },
       ],
       actions.map((a) => ({
         Action: a.action,
@@ -94,11 +101,18 @@ export function EsapComparisonTable({
         Source: esapSourceLabel(a.source).label,
         Owner: personById(a.ownerId)?.name ?? a.ownerId,
         Due: a.due,
-        Severity: a.severity ?? 'minor',
-        Status: a.status === 'closed' ? 'Closed' : esapState(a) === 'overdue' ? 'Overdue' : a.status === 'in-progress' ? 'In Progress' : 'Open',
-        'NC Ref': a.ncRef ?? '',
+        Severity: a.severity ?? "minor",
+        Status:
+          a.status === "closed"
+            ? "Closed"
+            : esapState(a) === "overdue"
+              ? "Overdue"
+              : a.status === "in-progress"
+                ? "In Progress"
+                : "Open",
+        "NC Ref": a.ncRef ?? "",
       })),
-      'ESAP Register',
+      "ESAP Register",
     );
   };
 
@@ -106,9 +120,12 @@ export function EsapComparisonTable({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/50 pb-3">
         <div>
-          <h3 className="text-[16px] font-bold text-foreground">ESAP / ESMP Action Item Register</h3>
+          <h3 className="text-[16px] font-bold text-foreground">
+            ESAP / ESMP Action Item Register
+          </h3>
           <p className="text-[12px] text-muted-foreground">
-            Complete action tracking matrix with deep-links to ESDD, ESIA, Audits, and Policy rollout
+            Complete action tracking matrix with deep-links to ESDD, ESIA, Audits, and Policy
+            rollout
           </p>
         </div>
 
@@ -141,7 +158,7 @@ export function EsapComparisonTable({
               <TableRow className="border-b border-border/60 bg-muted/30 text-[11px] uppercase tracking-wider text-muted-foreground">
                 <TableHead
                   className="px-5 py-3.5 font-semibold cursor-pointer hover:text-foreground"
-                  onClick={() => toggleSort('action')}
+                  onClick={() => toggleSort("action")}
                 >
                   <div className="flex items-center gap-1">
                     Action Item & Ref <ArrowUpDown className="h-3 w-3" />
@@ -151,7 +168,7 @@ export function EsapComparisonTable({
                 <TableHead className="px-4 py-3.5 font-semibold">Owner</TableHead>
                 <TableHead
                   className="px-4 py-3.5 font-semibold cursor-pointer hover:text-foreground"
-                  onClick={() => toggleSort('due')}
+                  onClick={() => toggleSort("due")}
                 >
                   <div className="flex items-center gap-1">
                     Target Date <ArrowUpDown className="h-3 w-3" />
@@ -159,7 +176,7 @@ export function EsapComparisonTable({
                 </TableHead>
                 <TableHead
                   className="px-4 py-3.5 font-semibold cursor-pointer hover:text-foreground"
-                  onClick={() => toggleSort('severity')}
+                  onClick={() => toggleSort("severity")}
                 >
                   <div className="flex items-center gap-1">
                     Risk Severity <ArrowUpDown className="h-3 w-3" />
@@ -167,7 +184,7 @@ export function EsapComparisonTable({
                 </TableHead>
                 <TableHead
                   className="px-4 py-3.5 font-semibold cursor-pointer hover:text-foreground"
-                  onClick={() => toggleSort('status')}
+                  onClick={() => toggleSort("status")}
                 >
                   <div className="flex items-center gap-1">
                     Status <ArrowUpDown className="h-3 w-3" />
@@ -186,7 +203,7 @@ export function EsapComparisonTable({
               ) : (
                 actions.map((a) => {
                   const st = esapState(a);
-                  const closed = a.status === 'closed';
+                  const closed = a.status === "closed";
                   const owner = personById(a.ownerId);
                   const src = esapSourceLabel(a.source);
 
@@ -194,8 +211,8 @@ export function EsapComparisonTable({
                     <TableRow
                       key={a.id}
                       className={cn(
-                        'hover:bg-muted/15 transition-colors cursor-pointer',
-                        closed && 'opacity-70 bg-muted/5',
+                        "hover:bg-muted/15 transition-colors cursor-pointer",
+                        closed && "opacity-70 bg-muted/5",
                       )}
                       onClick={() => onSelectActionDetails(a)}
                     >
@@ -226,7 +243,13 @@ export function EsapComparisonTable({
 
                       {/* Target Date */}
                       <TableCell className="px-4 py-3.5 whitespace-nowrap num font-medium">
-                        <span className={cn(st === 'overdue' && !closed ? 'text-destructive font-bold' : 'text-foreground')}>
+                        <span
+                          className={cn(
+                            st === "overdue" && !closed
+                              ? "text-destructive font-bold"
+                              : "text-foreground",
+                          )}
+                        >
                           {closed && a.closedOn ? `Closed ${fmtDate(a.closedOn)}` : fmtDate(a.due)}
                         </span>
                       </TableCell>
@@ -235,15 +258,15 @@ export function EsapComparisonTable({
                       <TableCell className="px-4 py-3.5 whitespace-nowrap">
                         <span
                           className={cn(
-                            'inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize',
-                            a.severity === 'major'
-                              ? 'bg-destructive/12 text-destructive'
-                              : a.severity === 'observation'
-                              ? 'bg-muted text-muted-foreground'
-                              : 'bg-warning/14 text-warning',
+                            "inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize",
+                            a.severity === "major"
+                              ? "bg-destructive/12 text-destructive"
+                              : a.severity === "observation"
+                                ? "bg-muted text-muted-foreground"
+                                : "bg-warning/14 text-warning",
                           )}
                         >
-                          {a.severity ?? 'minor'}
+                          {a.severity ?? "minor"}
                         </span>
                       </TableCell>
 
@@ -251,23 +274,23 @@ export function EsapComparisonTable({
                       <TableCell className="px-4 py-3.5 whitespace-nowrap">
                         <span
                           className={cn(
-                            'inline-flex w-[86px] items-center justify-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wider',
+                            "inline-flex w-[86px] items-center justify-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wider",
                             closed
-                              ? 'bg-success/12 text-success'
-                              : st === 'overdue'
-                              ? 'bg-destructive/12 text-destructive'
-                              : a.status === 'in-progress'
-                              ? 'bg-warning/14 text-warning'
-                              : 'bg-muted text-muted-foreground',
+                              ? "bg-success/12 text-success"
+                              : st === "overdue"
+                                ? "bg-destructive/12 text-destructive"
+                                : a.status === "in-progress"
+                                  ? "bg-warning/14 text-warning"
+                                  : "bg-muted text-muted-foreground",
                           )}
                         >
                           {closed
-                            ? 'Closed'
-                            : st === 'overdue'
-                            ? 'Overdue'
-                            : a.status === 'in-progress'
-                            ? 'In progress'
-                            : 'Open'}
+                            ? "Closed"
+                            : st === "overdue"
+                              ? "Overdue"
+                              : a.status === "in-progress"
+                                ? "In progress"
+                                : "Open"}
                         </span>
                       </TableCell>
 

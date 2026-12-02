@@ -28,6 +28,9 @@ import type { AuditWorkflow } from "@/lib/esg-audit";
 import type { TrainingWorkflow } from "@/lib/esg-training";
 import type { MonitoringWorkflow } from "@/lib/esg-monitoring";
 import type { MastersWorkflow } from "@/lib/esg-masters";
+import type { Site, SitesWorkflow } from "@/lib/esg-sites";
+import type { EsgFilter } from "@/lib/esg-filter";
+import type { Investor, InvestorList } from "@/lib/esg-investors";
 
 /* ------------------------------- ESG context ------------------------------- */
 
@@ -64,6 +67,18 @@ export type EsgCtx = {
   monitoring: MonitoringWorkflow;
   /** Editable masters — lead windows + GHG factors (Phase 9). */
   masters: MastersWorkflow;
+  /** Site onboarding + compliance library + documents (UI store, mock). */
+  sites: SitesWorkflow;
+  /** The ESG-wide Project / Site / FY filter (EsgFilterBar). */
+  filter: EsgFilter;
+  setFilter: (f: EsgFilter) => void;
+  /** Active sites inside the filter (and the investor view), by name. */
+  scopedSites: Site[];
+  /** Setup → Investors. */
+  investors: InvestorList;
+  /** Investor view on Home: the investor shown, or null for the full internal view. */
+  investor: Investor | null;
+  setInvestorView: (investorId: string | null) => void;
   openRecord: (id: string) => void;
   goto: (area: string, opts?: { record?: string; state?: string; sub?: string }) => void;
   goBack?: () => void;
@@ -338,11 +353,15 @@ export function EmptyState({
   icon: Icon = Inbox,
   title,
   hint,
+  actionLabel,
+  onAction,
   className,
 }: {
   icon?: typeof Inbox;
   title: string;
   hint?: string;
+  actionLabel?: string;
+  onAction?: () => void;
   className?: string;
 }) {
   return (
@@ -355,6 +374,15 @@ export function EmptyState({
         <div className="max-w-[360px] text-[12px] leading-relaxed text-muted-foreground">
           {hint}
         </div>
+      )}
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-[12px] font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+          {actionLabel}
+        </button>
       )}
     </div>
   );

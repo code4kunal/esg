@@ -1,3 +1,7 @@
+# Env is split like tims-logistics: backend secrets in backend/.env, frontend in ./.env.
+# Run with the backend file as the substitution source:
+#   docker compose --env-file backend/.env up -d
+# A missing variable fails fast with the `:?` message instead of starting with blanks.
 name: esg-command
 
 services:
@@ -5,15 +9,15 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: esg
-      POSTGRES_PASSWORD: esg_local_dev
-      POSTGRES_DB: esg_command
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set in backend/.env (run with --env-file backend/.env)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in backend/.env}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB must be set in backend/.env}
     ports:
-      - "5433:5432"   # offset from 5432 to avoid clashing with a host Postgres
+      - "${POSTGRES_PORT:-5433}:5432"   # offset from 5432 to avoid clashing with a host Postgres
     volumes:
       - esg_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U esg -d esg_command"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -45,43 +49,42 @@ services:
       localstack:
         condition: service_healthy
     environment:
-      AWS_ACCESS_KEY_ID: test
-      AWS_SECRET_ACCESS_KEY: test
-      AWS_DEFAULT_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
     entrypoint: ["sh", "-c"]
     command:
-      - "aws --endpoint-url=http://localstack:4566 s3 mb s3://esg-documents || true"
+      - >-
+        (aws --endpoint-url=http://localstack:4566 s3 mb s3://${S3_BUCKET} || true) &&
+        aws --endpoint-url=http://localstack:4566 s3api put-bucket-cors --bucket ${S3_BUCKET}
+        --cors-configuration '{"CORSRules":[{"AllowedOrigins":["http://localhost:8080","http://localhost:3000","http://localhost:5173"],"AllowedMethods":["GET","POST","HEAD"],"AllowedHeaders":["*"],"ExposeHeaders":["ETag"],"MaxAgeSeconds":3000}]}'
     # One-shot: creates the dev bucket, then exits. `|| true` makes a rerun
     # (bucket already exists) a no-op instead of a compose-up failure.
+    # CORS lets the browser POST straight to the presigned URL (the ESG app
+    # uploads compliance documents, lifecycle reports and action evidence this
+    # way). Production S3 needs the same rule with the real app origin.
 
   backend:
     build:
       context: .                  # repo root — Dockerfile needs .claude/work/SCHEMA.sql, see backend/Dockerfile
       dockerfile: backend/Dockerfile
     restart: unless-stopped
+    env_file:
+      - backend/.env              # all backend settings (names match backend/app/core/config.py)
     environment:
-      DATABASE_URL: postgresql+asyncpg://esg:esg_local_dev@postgres:5432/esg_command
-      # Only consulted once, at /auth/microsoft/exchange time — never per-request (SPEC.md §4/D9).
-      # Names below MUST match backend/app/core/config.py's Settings fields exactly —
-      # pydantic-settings has no defaults for these two, a mismatch fails the container at startup.
-      EA_PLATFORM_BASE_URL: https://dev-siteops-platform.transvolt.org/api/v1
-      JWT_SECRET_KEY: esg_local_dev_secret_change_me_min_32_bytes   # local dev only — >=32 bytes (HMAC-SHA256 minimum, see pyjwt's InsecureKeyLengthWarning)
-      JWT_ALGORITHM: HS256
-      CORS_ORIGINS: http://localhost:5173,http://localhost:4173
-      # SPEC.md §5.8a — presigned uploads. Deliberately the HOST-mapped address
-      # (localhost:4566), not the internal docker-network hostname
-      # (localstack:4566) — generate_presigned_post/url are pure local HMAC
-      # signing (no network call to S3 needed), but the resulting URL is
-      # embedded with whatever host is configured here, and that URL must be
-      # reachable by whoever actually uploads (a browser, curl from the host),
-      # which can't resolve the internal "localstack" hostname.
-      S3_ENDPOINT_URL: http://localhost:4566
-      S3_BUCKET: esg-documents
-      S3_ACCESS_KEY_ID: test
-      S3_SECRET_ACCESS_KEY: test
-      S3_REGION: us-east-1
+      # Override backend/.env's host-run URL (localhost:5433) with the in-network host.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?set in backend/.env}:${POSTGRES_PASSWORD:?set in backend/.env}@postgres:5432/${POSTGRES_DB:?set in backend/.env}
+      # EA_PLATFORM_BASE_URL is only consulted at /auth/microsoft/exchange time (SPEC.md §4/D9).
+      # JWT_SECRET_KEY must be >=32 bytes (HMAC-SHA256 minimum, see pyjwt's InsecureKeyLengthWarning).
+      # S3_ENDPOINT_URL (SPEC.md §5.8a) stays the HOST-mapped address
+      # (localhost:4566), not the internal "localstack:4566": presigned URLs
+      # embed this host and must be reachable by the browser/curl uploading.
+      # The backend's OWN storage calls (checking an upload landed) use the
+      # in-network address instead — "localhost" inside this container is the
+      # container itself.
+      S3_INTERNAL_ENDPOINT_URL: http://localstack:4566
     ports:
-      - "8000:8000"
+      - "8010:8000"   # host 8010: a local SiteOps (ea-platform) usually holds 8000
     depends_on:
       postgres:
         condition: service_healthy
@@ -99,8 +102,8 @@ services:
       context: .
       dockerfile: Dockerfile        # existing root Dockerfile (TanStack Start, vite preview)
     restart: unless-stopped
-    environment:
-      VITE_API_URL: http://localhost:8000/api/v1
+    env_file:
+      - .env                      # frontend VITE_* values only
     ports:
       - "4173:4173"
     depends_on:

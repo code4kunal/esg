@@ -1,3 +1,5 @@
+import { SHOW_LEGACY_ESG } from "./esg-modules";
+
 export type EsgRole =
   | "esg_team"
   | "site_manager"
@@ -27,18 +29,36 @@ export const ESG_ROLES_CONFIG: Record<EsgRole, EsgRoleConfig> = {
   esg_team: {
     key: "esg_team",
     label: "ESG Team / ESG Lead",
-    tabs: ["overview", "projects", "esms", "reports", "vendors", "masters"],
+    tabs: ["overview", "sites", "projects", "esms", "reports", "vendors", "masters"],
     subtabs: {
       projects: ["permits", "status", "site"],
-      esms: ["policies", "sops", "grievance", "esap", "lifecycle", "training", "monitoring", "audit-internal", "audit-external", "assurance-calendar"],
+      esms: [
+        "policies",
+        "sops",
+        "grievance",
+        "esap",
+        "lifecycle",
+        "training",
+        "monitoring",
+        "audit-internal",
+        "audit-external",
+        "assurance-calendar",
+      ],
     },
-    indicators: ["IND-2026-001", "IND-2026-002", "IND-2026-003", "IND-2026-004", "IND-2026-005", "IND-2026-006"],
+    indicators: [
+      "IND-2026-001",
+      "IND-2026-002",
+      "IND-2026-003",
+      "IND-2026-004",
+      "IND-2026-005",
+      "IND-2026-006",
+    ],
     isContributorOnly: false,
   },
   site_manager: {
     key: "site_manager",
     label: "Site / Depot / Facility Manager",
-    tabs: ["overview", "projects"],
+    tabs: ["overview", "sites", "projects"],
     subtabs: {
       projects: [],
       esms: [],
@@ -49,7 +69,7 @@ export const ESG_ROLES_CONFIG: Record<EsgRole, EsgRoleConfig> = {
   project_manager: {
     key: "project_manager",
     label: "Project Manager / Owner",
-    tabs: ["overview", "projects", "esms"],
+    tabs: ["overview", "sites", "projects", "esms"],
     subtabs: {
       projects: ["permits", "status", "site"],
       esms: ["esap", "lifecycle", "monitoring"],
@@ -60,7 +80,7 @@ export const ESG_ROLES_CONFIG: Record<EsgRole, EsgRoleConfig> = {
   hse: {
     key: "hse",
     label: "HSE / EHS User",
-    tabs: ["overview", "projects"],
+    tabs: ["overview", "sites", "projects"],
     subtabs: {
       projects: [],
       esms: [],
@@ -104,7 +124,7 @@ export const ESG_ROLES_CONFIG: Record<EsgRole, EsgRoleConfig> = {
   legal: {
     key: "legal",
     label: "Compliance / Legal User",
-    tabs: ["overview", "projects", "esms"],
+    tabs: ["overview", "sites", "projects", "esms"],
     subtabs: {
       projects: ["permits"],
       esms: ["policies", "sops"],
@@ -120,7 +140,14 @@ export const ESG_ROLES_CONFIG: Record<EsgRole, EsgRoleConfig> = {
       projects: [],
       esms: [],
     },
-    indicators: ["IND-2026-001", "IND-2026-002", "IND-2026-003", "IND-2026-004", "IND-2026-005", "IND-2026-006"],
+    indicators: [
+      "IND-2026-001",
+      "IND-2026-002",
+      "IND-2026-003",
+      "IND-2026-004",
+      "IND-2026-005",
+      "IND-2026-006",
+    ],
     isContributorOnly: true, // Will show a dashboard focused on validation queue
   },
   approver: {
@@ -131,27 +158,62 @@ export const ESG_ROLES_CONFIG: Record<EsgRole, EsgRoleConfig> = {
       projects: [],
       esms: [],
     },
-    indicators: ["IND-2026-001", "IND-2026-002", "IND-2026-003", "IND-2026-004", "IND-2026-005", "IND-2026-006"],
+    indicators: [
+      "IND-2026-001",
+      "IND-2026-002",
+      "IND-2026-003",
+      "IND-2026-004",
+      "IND-2026-005",
+      "IND-2026-006",
+    ],
     isContributorOnly: true, // Will show a dashboard focused on approval approvals
   },
   admin: {
     key: "admin",
     label: "ESG Administrator",
-    tabs: ["overview", "projects", "esms", "reports", "vendors", "masters"],
+    tabs: ["overview", "sites", "projects", "esms", "reports", "vendors", "masters"],
     subtabs: {
       projects: ["permits", "status", "site"],
-      esms: ["policies", "sops", "grievance", "esap", "lifecycle", "training", "monitoring", "audit-internal", "audit-external", "assurance-calendar"],
+      esms: [
+        "policies",
+        "sops",
+        "grievance",
+        "esap",
+        "lifecycle",
+        "training",
+        "monitoring",
+        "audit-internal",
+        "audit-external",
+        "assurance-calendar",
+      ],
     },
-    indicators: ["IND-2026-001", "IND-2026-002", "IND-2026-003", "IND-2026-004", "IND-2026-005", "IND-2026-006"],
+    indicators: [
+      "IND-2026-001",
+      "IND-2026-002",
+      "IND-2026-003",
+      "IND-2026-004",
+      "IND-2026-005",
+      "IND-2026-006",
+    ],
     isContributorOnly: false,
   },
 };
 
 export function getRoleFromEmail(email: string): EsgRole {
+  // New approach: no role guessing from the email address. Phase 1 = everyone
+  // with ESG access is Admin (full ESG-team view); real roles will come from
+  // SiteOps through permission keys. The guess below is earlier-module only.
+  if (!SHOW_LEGACY_ESG) return "esg_team";
   const normalized = email.toLowerCase().trim();
   if (normalized.includes("lead") || normalized.includes("esg.lead")) return "esg_team";
-  if (normalized.includes("depot") || normalized.includes("site") || normalized.includes("depot.manager")) return "site_manager";
-  if (normalized.includes("project") || normalized.includes("project.manager")) return "project_manager";
+  if (
+    normalized.includes("depot") ||
+    normalized.includes("site") ||
+    normalized.includes("depot.manager")
+  )
+    return "site_manager";
+  if (normalized.includes("project") || normalized.includes("project.manager"))
+    return "project_manager";
   if (normalized.includes("hse") || normalized.includes("ehs")) return "hse";
   if (normalized.includes("hr") || normalized.includes("people")) return "hr";
   if (normalized.includes("operations") || normalized.includes("energy")) return "operations";

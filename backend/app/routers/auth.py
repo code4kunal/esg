@@ -8,6 +8,7 @@ active `esg_users` row — no auto-provisioning (AC-3b)."""
 
 from __future__ import annotations
 
+import secrets
 from typing import Annotated
 
 import httpx
@@ -20,6 +21,7 @@ from app.core.security import (
     Principal,
     create_access_token,
     get_current_principal,
+    hash_password,
     verify_password,
 )
 from app.db.session import get_db
@@ -91,8 +93,11 @@ async def microsoft_exchange(
         )
 
     try:
-        email = resp.json()["email"]
-    except (ValueError, KeyError) as exc:
+        body_json = resp.json()
+        # SiteOps wraps the payload as {"data": {...}}; accept either shape.
+        me = body_json.get("data") or body_json
+        email = me["email"]
+    except (ValueError, KeyError, AttributeError, TypeError) as exc:
         # Phase 4 LOW finding: a 200 response with a non-JSON or
         # missing-"email" body used to raise an unhandled exception -> 500.
         raise HTTPException(
@@ -112,12 +117,58 @@ async def microsoft_exchange(
         .first()
     )
     if row is None:
-        # AC-3b: no auto-provisioning from Microsoft identity, by design.
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            "no ESG account provisioned for this user — contact your admin",
-        )
+        if not settings.ESG_AUTO_PROVISION_ADMIN:
+            # AC-3b: no auto-provisioning from Microsoft identity, by default.
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                "no ESG account provisioned for this user — contact your admin",
+            )
+        user_id = await _provision_siteops_admin(session, me, email, username)
+        return TokenResponse(token=create_access_token(user_id))
     return TokenResponse(token=create_access_token(row["id"]))
+
+
+async def _provision_siteops_admin(
+    session: AsyncSession, me: dict, email: str, username: str
+):
+    """Phase 1 plan: a SiteOps user with ESG access is an ESG Admin. Creates the
+    account with an unusable password (SiteOps sign-in only), the legacy
+    `admin` role row (audit_trail snapshots it) and the `admin` access role."""
+    display_name = (
+        me.get("full_name") or me.get("name") or me.get("user_name") or username
+    )
+    siteops_id = me.get("id") or me.get("user_id") or me.get("sub")
+    user_id = (
+        await session.execute(
+            text(
+                "INSERT INTO esg_users (username, password_hash, display_name, email, siteops_user_id) "
+                "VALUES (:u, :pw, :dn, :email, :sid) RETURNING id"
+            ),
+            {
+                "u": username,
+                "pw": hash_password(secrets.token_urlsafe(32)),
+                "dn": display_name,
+                "email": email,
+                "sid": str(siteops_id) if siteops_id is not None else None,
+            },
+        )
+    ).scalar_one()
+    await session.execute(
+        text(
+            "INSERT INTO user_roles (user_id, role, granted_by_user_id) "
+            "VALUES (:id, 'admin', :id)"
+        ),
+        {"id": user_id},
+    )
+    await session.execute(
+        text(
+            "INSERT INTO user_access_roles (user_id, role_id, granted_by_user_id) "
+            "SELECT :id, r.id, :id FROM access_roles r WHERE r.key = 'admin'"
+        ),
+        {"id": user_id},
+    )
+    await session.commit()
+    return user_id
 
 
 @router.get("/whoami", response_model=WhoamiResponse)
@@ -128,4 +179,5 @@ async def whoami(
         username=principal.username,
         display_name=principal.display_name,
         role=principal.role,
+        permissions=sorted(principal.permissions),
     )

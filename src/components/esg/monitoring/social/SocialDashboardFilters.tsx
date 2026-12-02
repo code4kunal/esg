@@ -1,17 +1,23 @@
-import React from 'react';
-import { Filter, RefreshCw, Users, Calendar } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
+import React from "react";
+import { Filter, RefreshCw, Users, Calendar } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import {
   FilterState,
   PROJECTS,
   UNIQUE_CLIENTS,
   ALL_MONTHS,
   getAvailableQuarters,
-} from '@/lib/esg-site-monitoring-adapter';
+} from "@/lib/esg-site-monitoring-adapter";
 
 interface SocialDashboardFiltersProps {
   filters: FilterState;
@@ -19,22 +25,26 @@ interface SocialDashboardFiltersProps {
   onReset: () => void;
 }
 
-export function SocialDashboardFilters({ filters, onChange, onReset }: SocialDashboardFiltersProps) {
+export function SocialDashboardFilters({
+  filters,
+  onChange,
+  onReset,
+}: SocialDashboardFiltersProps) {
   const availableQuarters = getAvailableQuarters();
 
   const filteredProjectsForSelect = PROJECTS.filter((p) => {
-    if (filters.vehicleType !== 'all' && p.vehicleType !== filters.vehicleType) return false;
-    if (filters.businessType !== 'all' && p.businessType !== filters.businessType) return false;
-    if (filters.clientId !== 'all' && p.client !== filters.clientId) return false;
+    if (filters.vehicleType !== "all" && p.vehicleType !== filters.vehicleType) return false;
+    if (filters.businessType !== "all" && p.businessType !== filters.businessType) return false;
+    if (filters.clientId !== "all" && p.client !== filters.clientId) return false;
     return true;
   });
 
   const isDefault =
-    filters.projectId === 'all' &&
-    filters.clientId === 'all' &&
-    filters.vehicleType === 'all' &&
-    filters.businessType === 'all' &&
-    filters.periodType === 'all' &&
+    filters.projectId === "all" &&
+    filters.clientId === "all" &&
+    filters.vehicleType === "all" &&
+    filters.businessType === "all" &&
+    filters.periodType === "all" &&
     !filters.includeProjected;
 
   return (
@@ -46,7 +56,9 @@ export function SocialDashboardFilters({ filters, onChange, onReset }: SocialDas
           </div>
           <div>
             <h3 className="text-[13.5px] font-bold text-foreground">Social Performance Filters</h3>
-            <p className="text-[11px] text-muted-foreground">Filter ridership, workforce, and EHS compliance by project & period</p>
+            <p className="text-[11px] text-muted-foreground">
+              Filter ridership, workforce, and EHS compliance by project & period
+            </p>
           </div>
         </div>
 
@@ -57,11 +69,14 @@ export function SocialDashboardFilters({ filters, onChange, onReset }: SocialDas
               checked={filters.includeProjected}
               onCheckedChange={(checked) => onChange({ ...filters, includeProjected: checked })}
             />
-            <Label htmlFor="social-include-projected" className="text-[12px] font-semibold text-foreground cursor-pointer">
+            <Label
+              htmlFor="social-include-projected"
+              className="text-[12px] font-semibold text-foreground cursor-pointer"
+            >
               Include projected months
             </Label>
             <span className="text-[10px] text-muted-foreground rounded bg-muted px-1 py-0.5">
-              {filters.includeProjected ? 'On' : 'Off'}
+              {filters.includeProjected ? "On" : "Off"}
             </span>
           </div>
 
@@ -97,7 +112,7 @@ export function SocialDashboardFilters({ filters, onChange, onReset }: SocialDas
               </SelectItem>
               {filteredProjectsForSelect.map((p) => (
                 <SelectItem key={p.id} value={p.id} className="text-[12px]">
-                  {p.name} {p.hasMonthlyData ? '' : ' (No MIS)'}
+                  {p.name} {p.hasMonthlyData ? "" : " (No MIS)"}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -212,9 +227,9 @@ export function SocialDashboardFilters({ filters, onChange, onReset }: SocialDas
       </div>
 
       {/* Sub-Filters for Month / Quarter / Custom */}
-      {filters.periodType !== 'all' && (
+      {filters.periodType !== "all" && (
         <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-border/30 bg-muted/10 p-3 rounded-xl">
-          {filters.periodType === 'month' && (
+          {filters.periodType === "month" && (
             <div className="flex items-center gap-2">
               <span className="text-[11.5px] font-medium text-muted-foreground">Select Month:</span>
               <Select
@@ -235,9 +250,11 @@ export function SocialDashboardFilters({ filters, onChange, onReset }: SocialDas
             </div>
           )}
 
-          {filters.periodType === 'quarter' && (
+          {filters.periodType === "quarter" && (
             <div className="flex items-center gap-2">
-              <span className="text-[11.5px] font-medium text-muted-foreground">Select Quarter:</span>
+              <span className="text-[11.5px] font-medium text-muted-foreground">
+                Select Quarter:
+              </span>
               <Select
                 value={filters.selectedQuarter}
                 onValueChange={(val) => onChange({ ...filters, selectedQuarter: val })}
@@ -256,7 +273,7 @@ export function SocialDashboardFilters({ filters, onChange, onReset }: SocialDas
             </div>
           )}
 
-          {filters.periodType === 'custom' && (
+          {filters.periodType === "custom" && (
             <div className="flex items-center gap-3 text-[12px]">
               <div className="flex items-center gap-1.5">
                 <span className="text-muted-foreground font-medium">From:</span>

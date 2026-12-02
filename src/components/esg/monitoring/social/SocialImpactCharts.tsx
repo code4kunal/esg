@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 import {
   PieChart,
   Pie,
@@ -11,60 +11,63 @@ import {
   YAxis,
   CartesianGrid,
   Legend,
-} from 'recharts';
-import { HeartPulse, ShieldCheck, Clock, Users, Flame, Award, Building2 } from 'lucide-react';
-import { SocialAggregateKpis } from '@/lib/esg-social-monitoring-adapter';
-import { FilterState } from '@/lib/esg-site-monitoring-adapter';
+} from "recharts";
+import { HeartPulse, ShieldCheck, Clock, Users, Flame, Award, Building2 } from "lucide-react";
+import { SocialAggregateKpis } from "@/lib/esg-social-monitoring-adapter";
+import { FilterState } from "@/lib/esg-site-monitoring-adapter";
 
 interface SocialImpactChartsProps {
   filters: FilterState;
   kpis: SocialAggregateKpis;
 }
 
-const COLORS = ['#10b981', '#0ea5e9', '#f59e0b', '#8b5cf6', '#ec4899', '#6366f1'];
+const COLORS = ["#10b981", "#0ea5e9", "#f59e0b", "#8b5cf6", "#ec4899", "#6366f1"];
 
 export function SocialImpactCharts({ filters, kpis }: SocialImpactChartsProps) {
   // Ridership by SPV Donut Data
   const spvRidershipData = [
-    { name: 'TMBPL (MBMT)', value: 14250000, color: '#0ea5e9' },
-    { name: 'NTSPL (Nagpur)', value: 18400000, color: '#8b5cf6' },
-    { name: 'TEOPL (Volvo Eicher)', value: 6800000, color: '#f59e0b' },
-    { name: 'TUPL (Ulhasnagar)', value: 3050000, color: '#10b981' },
+    { name: "TMBPL (MBMT)", value: 14250000, color: "#0ea5e9" },
+    { name: "NTSPL (Nagpur)", value: 18400000, color: "#8b5cf6" },
+    { name: "TEOPL (Volvo Eicher)", value: 6800000, color: "#f59e0b" },
+    { name: "TUPL (Ulhasnagar)", value: 3050000, color: "#10b981" },
   ];
 
   // Grievance SLA Resolution by Department
   const grievanceDeptData = [
-    { department: 'Electrical Ops', closed: 12, open: 1 },
-    { department: 'Depot Admin', closed: 8, open: 0 },
-    { department: 'Stores & PPE', closed: 5, open: 0 },
-    { department: 'Driver Amenities', closed: 2, open: 0 },
+    { department: "Electrical Ops", closed: 12, open: 1 },
+    { department: "Depot Admin", closed: 8, open: 0 },
+    { department: "Stores & PPE", closed: 5, open: 0 },
+    { department: "Driver Amenities", closed: 2, open: 0 },
   ];
 
   // Incident & Near-Miss Severity Distribution
   const incidentSeverityData = [
-    { type: 'Near Misses', count: 9, fill: '#3b82f6' },
-    { type: 'First Aid Cases', count: 5, fill: '#f59e0b' },
-    { type: 'Medical Treatment', count: 0, fill: '#ef4444' },
-    { type: 'Lost Time Injury (LTI)', count: 0, fill: '#dc2626' },
-    { type: 'Fatalities', count: 0, fill: '#991b1b' },
+    { type: "Near Misses", count: 9, fill: "#3b82f6" },
+    { type: "First Aid Cases", count: 5, fill: "#f59e0b" },
+    { type: "Medical Treatment", count: 0, fill: "#ef4444" },
+    { type: "Lost Time Injury (LTI)", count: 0, fill: "#dc2626" },
+    { type: "Fatalities", count: 0, fill: "#991b1b" },
   ];
 
   // PPE & Facility Safety Inspection Pass Rates
   const facilityAuditData = [
-    { depot: 'Kashimira', ppeScore: 99.1, fireScore: 100 },
-    { depot: 'Shahad', ppeScore: 98.4, fireScore: 97.5 },
-    { depot: 'Pithampur', ppeScore: 98.8, fireScore: 99.0 },
-    { depot: 'Wathoda', ppeScore: 99.5, fireScore: 100 },
-    { depot: 'Kandla Port', ppeScore: 97.9, fireScore: 98.2 },
+    { depot: "Kashimira", ppeScore: 99.1, fireScore: 100 },
+    { depot: "Shahad", ppeScore: 98.4, fireScore: 97.5 },
+    { depot: "Pithampur", ppeScore: 98.8, fireScore: 99.0 },
+    { depot: "Wathoda", ppeScore: 99.5, fireScore: 100 },
+    { depot: "Kandla Port", ppeScore: 97.9, fireScore: 98.2 },
   ];
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between border-b border-border/50 pb-3">
         <div>
-          <h3 className="text-[16px] font-bold text-foreground">Social Impact & EHS Safety Governance</h3>
+          <h3 className="text-[16px] font-bold text-foreground">
+            Social Impact & EHS Safety Governance
+          </h3>
           <p className="text-[12px] text-muted-foreground">
-            Municipal ridership distribution, driver zero-exhaust exposure hours, grievance resolution SLAs, and EHS audit pass rates
+            Municipal ridership distribution, driver zero-exhaust exposure hours, grievance
+            resolution SLAs, and EHS audit pass rates
           </p>
         </div>
       </div>
@@ -77,8 +80,12 @@ export function SocialImpactCharts({ filters, kpis }: SocialImpactChartsProps) {
               <Users className="h-4 w-4" />
             </div>
             <div>
-              <h4 className="text-[13.5px] font-bold text-foreground">Municipal Transit Passengers</h4>
-              <p className="text-[11px] text-muted-foreground">Distribution across municipal STU projects</p>
+              <h4 className="text-[13.5px] font-bold text-foreground">
+                Municipal Transit Passengers
+              </h4>
+              <p className="text-[11px] text-muted-foreground">
+                Distribution across municipal STU projects
+              </p>
             </div>
           </div>
 
@@ -100,12 +107,15 @@ export function SocialImpactCharts({ filters, kpis }: SocialImpactChartsProps) {
                 </Pie>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: 'var(--color-card)',
-                    borderColor: 'var(--color-border)',
-                    borderRadius: '12px',
-                    fontSize: '12px',
+                    backgroundColor: "var(--color-card)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: "12px",
+                    fontSize: "12px",
                   }}
-                  formatter={(val: any) => [`${(Number(val) / 1000000).toFixed(2)}M passengers`, 'Ridership']}
+                  formatter={(val: any) => [
+                    `${(Number(val) / 1000000).toFixed(2)}M passengers`,
+                    "Ridership",
+                  ]}
                 />
               </PieChart>
             </ResponsiveContainer>
@@ -129,7 +139,9 @@ export function SocialImpactCharts({ filters, kpis }: SocialImpactChartsProps) {
             </div>
             <div>
               <h4 className="text-[13.5px] font-bold text-foreground">Driver Zero-Exhaust Hours</h4>
-              <p className="text-[11px] text-muted-foreground">Occupational safety & clean shift hours</p>
+              <p className="text-[11px] text-muted-foreground">
+                Occupational safety & clean shift hours
+              </p>
             </div>
           </div>
 
@@ -157,7 +169,9 @@ export function SocialImpactCharts({ filters, kpis }: SocialImpactChartsProps) {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Diesel Fuel Replaced</span>
-                <span className="font-bold text-foreground">{kpis.totalDieselSavedL.toLocaleString()} Litres</span>
+                <span className="font-bold text-foreground">
+                  {kpis.totalDieselSavedL.toLocaleString()} Litres
+                </span>
               </div>
             </div>
           </div>
@@ -177,20 +191,42 @@ export function SocialImpactCharts({ filters, kpis }: SocialImpactChartsProps) {
 
           <div className="h-[200px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={grievanceDeptData} layout="vertical" margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
+              <BarChart
+                data={grievanceDeptData}
+                layout="vertical"
+                margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
+              >
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" opacity={0.4} />
                 <XAxis type="number" stroke="var(--color-muted-foreground)" fontSize={11} />
-                <YAxis dataKey="department" type="category" stroke="var(--color-muted-foreground)" fontSize={10} width={90} />
+                <YAxis
+                  dataKey="department"
+                  type="category"
+                  stroke="var(--color-muted-foreground)"
+                  fontSize={10}
+                  width={90}
+                />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: 'var(--color-card)',
-                    borderColor: 'var(--color-border)',
-                    borderRadius: '12px',
-                    fontSize: '12px',
+                    backgroundColor: "var(--color-card)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: "12px",
+                    fontSize: "12px",
                   }}
                 />
-                <Bar dataKey="closed" name="Resolved (SLA)" fill="#10b981" radius={[0, 4, 4, 0]} stackId="g" />
-                <Bar dataKey="open" name="Pending" fill="#f59e0b" radius={[0, 4, 4, 0]} stackId="g" />
+                <Bar
+                  dataKey="closed"
+                  name="Resolved (SLA)"
+                  fill="#10b981"
+                  radius={[0, 4, 4, 0]}
+                  stackId="g"
+                />
+                <Bar
+                  dataKey="open"
+                  name="Pending"
+                  fill="#f59e0b"
+                  radius={[0, 4, 4, 0]}
+                  stackId="g"
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -208,8 +244,12 @@ export function SocialImpactCharts({ filters, kpis }: SocialImpactChartsProps) {
               <ShieldCheck className="h-4 w-4" />
             </div>
             <div>
-              <h4 className="text-[13.5px] font-bold text-foreground">Safety Incidents & Severity</h4>
-              <p className="text-[11px] text-muted-foreground">Proactive Near-Miss reporting culture</p>
+              <h4 className="text-[13.5px] font-bold text-foreground">
+                Safety Incidents & Severity
+              </h4>
+              <p className="text-[11px] text-muted-foreground">
+                Proactive Near-Miss reporting culture
+              </p>
             </div>
           </div>
 
@@ -224,7 +264,7 @@ export function SocialImpactCharts({ filters, kpis }: SocialImpactChartsProps) {
                   <div
                     className="h-full rounded-full transition-all"
                     style={{
-                      width: item.count > 0 ? `${(item.count / 10) * 100}%` : '0%',
+                      width: item.count > 0 ? `${(item.count / 10) * 100}%` : "0%",
                       backgroundColor: item.fill,
                     }}
                   />
@@ -247,27 +287,42 @@ export function SocialImpactCharts({ filters, kpis }: SocialImpactChartsProps) {
             </div>
             <div>
               <h4 className="text-[13.5px] font-bold text-foreground">PPE & Fire Safety Audits</h4>
-              <p className="text-[11px] text-muted-foreground">Depot compliance audit pass rates (%)</p>
+              <p className="text-[11px] text-muted-foreground">
+                Depot compliance audit pass rates (%)
+              </p>
             </div>
           </div>
 
           <div className="h-[200px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={facilityAuditData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+              <BarChart
+                data={facilityAuditData}
+                margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
+              >
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" opacity={0.4} />
                 <XAxis dataKey="depot" stroke="var(--color-muted-foreground)" fontSize={10} />
                 <YAxis domain={[90, 100]} stroke="var(--color-muted-foreground)" fontSize={11} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: 'var(--color-card)',
-                    borderColor: 'var(--color-border)',
-                    borderRadius: '12px',
-                    fontSize: '12px',
+                    backgroundColor: "var(--color-card)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: "12px",
+                    fontSize: "12px",
                   }}
-                  formatter={(val: any) => [`${val}%`, 'Audit Score']}
+                  formatter={(val: any) => [`${val}%`, "Audit Score"]}
                 />
-                <Bar dataKey="ppeScore" name="PPE Audit %" fill="var(--color-primary)" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="fireScore" name="Fire Extinguisher %" fill="#10b981" radius={[4, 4, 0, 0]} />
+                <Bar
+                  dataKey="ppeScore"
+                  name="PPE Audit %"
+                  fill="var(--color-primary)"
+                  radius={[4, 4, 0, 0]}
+                />
+                <Bar
+                  dataKey="fireScore"
+                  name="Fire Extinguisher %"
+                  fill="#10b981"
+                  radius={[4, 4, 0, 0]}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -285,8 +340,12 @@ export function SocialImpactCharts({ filters, kpis }: SocialImpactChartsProps) {
               <Award className="h-4 w-4" />
             </div>
             <div>
-              <h4 className="text-[13.5px] font-bold text-foreground">Accessibility & Equal Opportunity</h4>
-              <p className="text-[11px] text-muted-foreground">Inclusive design & fair labor standards</p>
+              <h4 className="text-[13.5px] font-bold text-foreground">
+                Accessibility & Equal Opportunity
+              </h4>
+              <p className="text-[11px] text-muted-foreground">
+                Inclusive design & fair labor standards
+              </p>
             </div>
           </div>
 
@@ -296,7 +355,9 @@ export function SocialImpactCharts({ filters, kpis }: SocialImpactChartsProps) {
                 <span>Low-Floor Wheelchair Access</span>
                 <span className="text-emerald-600 dark:text-emerald-400">100% E-Bus Fleet</span>
               </div>
-              <p className="text-[11px] text-muted-foreground">Full ramp access for senior citizens & disabled passengers</p>
+              <p className="text-[11px] text-muted-foreground">
+                Full ramp access for senior citizens & disabled passengers
+              </p>
             </div>
 
             <div className="rounded-xl border border-border/50 bg-muted/20 p-3 space-y-1">
@@ -304,7 +365,9 @@ export function SocialImpactCharts({ filters, kpis }: SocialImpactChartsProps) {
                 <span>Equal Opportunity Labor Code</span>
                 <span className="text-emerald-600 dark:text-emerald-400">100% Compliant</span>
               </div>
-              <p className="text-[11px] text-muted-foreground">Minimum wages, provident fund & ESIC insurance verified</p>
+              <p className="text-[11px] text-muted-foreground">
+                Minimum wages, provident fund & ESIC insurance verified
+              </p>
             </div>
 
             <div className="rounded-xl border border-border/50 bg-muted/20 p-3 space-y-1">
@@ -312,7 +375,9 @@ export function SocialImpactCharts({ filters, kpis }: SocialImpactChartsProps) {
                 <span>Driver Ergonomics & Climate</span>
                 <span className="text-emerald-600 dark:text-emerald-400">AC Cabins</span>
               </div>
-              <p className="text-[11px] text-muted-foreground">Air-conditioned driver cabins with air-suspension seating</p>
+              <p className="text-[11px] text-muted-foreground">
+                Air-conditioned driver cabins with air-suspension seating
+              </p>
             </div>
           </div>
         </div>

@@ -1,8 +1,8 @@
-import React from 'react';
-import { ShieldAlert, Info, HeartPulse } from 'lucide-react';
-import { SOCIAL_DATA_ISSUES } from '@/lib/esg-social-monitoring-adapter';
-import { PROJECTS } from '@/lib/esg-site-monitoring-adapter';
-import { cn } from '@/lib/utils';
+import React from "react";
+import { ShieldAlert, Info, HeartPulse } from "lucide-react";
+import { SOCIAL_DATA_ISSUES } from "@/lib/esg-social-monitoring-adapter";
+import { PROJECTS } from "@/lib/esg-site-monitoring-adapter";
+import { cn } from "@/lib/utils";
 
 export function SocialSourceIssuesList() {
   const noMisProjects = PROJECTS.filter((p) => !p.hasMonthlyData);
@@ -11,9 +11,12 @@ export function SocialSourceIssuesList() {
     <div className="space-y-6">
       <div className="flex items-center justify-between border-b border-border/50 pb-3">
         <div>
-          <h3 className="text-[16px] font-bold text-foreground">Social Data Audit & Quality Flags Register</h3>
+          <h3 className="text-[16px] font-bold text-foreground">
+            Social Data Audit & Quality Flags Register
+          </h3>
           <p className="text-[12px] text-muted-foreground">
-            Documented social metadata notes, freight passenger exclusions, and driver workforce benchmarks
+            Documented social metadata notes, freight passenger exclusions, and driver workforce
+            benchmarks
           </p>
         </div>
       </div>
@@ -33,7 +36,7 @@ export function SocialSourceIssuesList() {
               <div
                 key={issue.id}
                 className={cn(
-                  'rounded-xl border p-3.5 space-y-1 text-[12px] transition-colors border-border/50 bg-muted/20'
+                  "rounded-xl border p-3.5 space-y-1 text-[12px] transition-colors border-border/50 bg-muted/20",
                 )}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -65,7 +68,9 @@ export function SocialSourceIssuesList() {
           <div className="rounded-2xl border border-border/60 bg-card p-5 shadow-elevated space-y-3">
             <div className="flex items-center gap-2">
               <Info className="h-4 w-4 text-muted-foreground" />
-              <h4 className="text-[13px] font-bold text-foreground">Social Governance Benchmarks</h4>
+              <h4 className="text-[13px] font-bold text-foreground">
+                Social Governance Benchmarks
+              </h4>
             </div>
             <p className="text-[11px] text-muted-foreground">
               Methodology applied to derive workforce & safety metrics:
@@ -73,16 +78,22 @@ export function SocialSourceIssuesList() {
 
             <div className="space-y-2 text-[12px]">
               <div className="rounded-xl border border-border/50 bg-muted/20 p-3 space-y-1">
-                <span className="font-bold text-foreground block">E-Bus Driver Ratio: 2.0 Drivers/Bus</span>
+                <span className="font-bold text-foreground block">
+                  E-Bus Driver Ratio: 2.0 Drivers/Bus
+                </span>
                 <p className="text-[11px] text-muted-foreground">
-                  Reflects double-shift municipal bus schedules (6 AM - 10 PM) across MBMT, UMC, VECV, NMC.
+                  Reflects double-shift municipal bus schedules (6 AM - 10 PM) across MBMT, UMC,
+                  VECV, NMC.
                 </p>
               </div>
 
               <div className="rounded-xl border border-border/50 bg-muted/20 p-3 space-y-1">
-                <span className="font-bold text-foreground block">E-Truck Driver Ratio: 1.8 Drivers/Truck</span>
+                <span className="font-bold text-foreground block">
+                  E-Truck Driver Ratio: 1.8 Drivers/Truck
+                </span>
                 <p className="text-[11px] text-muted-foreground">
-                  Heavy industrial haulage ratio across Ultratech, Star Cement, and JM Baxi port operations.
+                  Heavy industrial haulage ratio across Ultratech, Star Cement, and JM Baxi port
+                  operations.
                 </p>
               </div>
 

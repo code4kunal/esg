@@ -1,0 +1,193 @@
+"""Request bodies for ESG setup (site types, compliance library) and site
+onboarding. JSON is camelCase to match the frontend's types in
+src/lib/esg-sites.ts one-to-one; Python attributes stay snake_case."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic.alias_generators import to_camel
+
+TeamRole = Literal["site_manager", "project_manager", "hse", "esg", "legal"]
+SiteStage = Literal["construction", "operational"]
+ItemScope = Literal["site", "company"]
+RequiredFrom = Literal["onboarding", "cod"]
+# Earlier ESMS lifecycle: Environment / Labour / OH&S branches; General = company & site documents.
+Branch = Literal["environment", "labour", "ohs", "general"]
+ComplianceType = Literal["permit", "compliance", "monitoring"]
+DocType = Literal[
+    "certificate",
+    "application",
+    "acknowledgement",
+    "fee_receipt",
+    "inspection_report",
+    "other",
+]
+
+NonBlank = Field(min_length=1, max_length=300)
+
+
+class CamelModel(BaseModel):
+    model_config = ConfigDict(
+        alias_generator=to_camel, populate_by_name=True, extra="forbid"
+    )
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+
+# ------------------------------- masters ----------------------------------
+
+
+class SiteTypeIn(CamelModel):
+    label: str = NonBlank
+    description: str = ""
+    assessment_path: str = ""
+    active: bool = True
+
+
+class SiteTypePatch(CamelModel):
+    label: str | None = Field(default=None, min_length=1, max_length=300)
+    description: str | None = None
+    assessment_path: str | None = None
+    active: bool | None = None
+
+
+class CategoryIn(CamelModel):
+    name: str = NonBlank
+    branch: Branch = "general"
+    active: bool = True
+
+
+class CategoryPatch(CamelModel):
+    name: str | None = Field(default=None, min_length=1, max_length=300)
+    branch: Branch | None = None
+    active: bool | None = None
+
+
+class SubcategoryIn(CamelModel):
+    category_id: uuid.UUID
+    name: str = NonBlank
+    active: bool = True
+
+
+class SubcategoryPatch(CamelModel):
+    name: str | None = Field(default=None, min_length=1, max_length=300)
+    category_id: uuid.UUID | None = None
+    active: bool | None = None
+
+
+class ItemIn(CamelModel):
+    subcategory_id: uuid.UUID
+    name: str = NonBlank
+    authority: str = ""
+    scope: ItemScope = "site"
+    site_type_ids: list[uuid.UUID] = []
+    required_from: RequiredFrom = "onboarding"
+    has_expiry: bool = True
+    validity_months: int | None = Field(default=None, gt=0, le=600)
+    lead_days: int = Field(default=90, ge=0, le=3650)
+    owner_role: TeamRole = "site_manager"
+    doc_required: bool = True
+    mandatory: bool = True
+    active: bool = True
+    # None = the category's branch.
+    branch: Branch | None = None
+    compliance_type: ComplianceType = "permit"
+
+    @model_validator(mode="after")
+    def _shape(self):
+        if self.scope == "company":
+            self.site_type_ids = []  # company items are not mapped to site types
+        if not self.has_expiry:
+            self.validity_months = None
+        return self
+
+
+class ItemActivePatch(CamelModel):
+    active: bool
+
+
+# -------------------------------- sites -----------------------------------
+
+
+class TeamMember(CamelModel):
+    id: str = NonBlank  # SiteOps user id
+    name: str = ""
+
+
+class OnboardSiteIn(CamelModel):
+    siteops_id: str = NonBlank
+    siteops_code: str = ""
+    name: str = NonBlank
+    location: str | None = None
+    project_ref: str | None = None
+    project_name: str | None = None
+    entity_id: str = NonBlank  # SiteOps company id (Organisation → Company → Project → Site)
+    company_name: str | None = None
+    # SiteOps organisation (the parent company). When set, it also gets a
+    # company-level checklist — the "Group" holder. Must differ from entity_id.
+    organisation_ref: str | None = None
+    organisation_name: str | None = None
+    site_type_id: uuid.UUID
+    stage: SiteStage
+    cod_date: date | None = None
+    team: dict[TeamRole, TeamMember]
+    na_reasons: dict[uuid.UUID, str] = {}
+    extra_item_ids: list[uuid.UUID] = []
+
+    @model_validator(mode="after")
+    def _rules(self):
+        if self.stage == "construction" and self.cod_date is None:
+            raise ValueError("codDate is required while the site is under construction")
+        if "esg" not in self.team:
+            raise ValueError("an ESG owner (team.esg) is required")
+        for item_id, reason in self.na_reasons.items():
+            if not reason.strip():
+                raise ValueError(f"a reason is required to mark item {item_id} not applicable")
+        return self
+
+
+class SiteStagePatch(CamelModel):
+    stage: SiteStage
+    cod_date: date | None = None
+
+
+class NotApplicableIn(CamelModel):
+    reason: str = NonBlank
+
+
+class ManualItemIn(CamelModel):
+    item_id: uuid.UUID
+
+
+class OwnerPatch(CamelModel):
+    owner: TeamMember
+
+
+# ------------------------------ documents ---------------------------------
+
+
+class UploadIn(CamelModel):
+    doc_type: DocType
+    file_name: str = NonBlank
+    file_size: str = ""
+    ref_no: str = ""
+    issue_date: date
+    expiry_date: date | None = None
+    storage_key: str | None = None
+
+    @model_validator(mode="after")
+    def _dates(self):
+        if self.expiry_date is not None and self.expiry_date < self.issue_date:
+            raise ValueError("expiryDate cannot be before issueDate")
+        return self
+
+
+class ReasonIn(CamelModel):
+    reason: str = NonBlank

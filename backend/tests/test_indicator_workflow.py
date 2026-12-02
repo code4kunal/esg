@@ -441,3 +441,56 @@ async def test_phase4_round2_nan_value_is_rejected_422_not_silently_stored(
         content=body.encode(),
     )
     assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_list_and_get_indicator_values(async_client, db_conn):
+    entity_id = seed_org_entity(db_conn, "mbmt", "MBMT")
+    depot_id = seed_org_depot(db_conn, entity_id, "bhayandar", "Bhayandar")
+    responsible_id = seed_user(db_conn, "entry.owner.list", password="Str0ngPassw0rd!")
+    seed_role(db_conn, responsible_id, "site_manager")
+    token = await _login(async_client, "entry.owner.list", "Str0ngPassw0rd!")
+
+    with db_conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO indicator_definitions (code, name, unit, scope, maps_to) "
+            "VALUES ('IND-TEST', 'Test Ind', 'kWh', 'scope_2', ARRAY['amr']) RETURNING id"
+        )
+        ind_id = cur.fetchone()[0]
+
+    create_resp = await async_client.post(
+        "/api/v1/indicator-values",
+        headers=auth_headers(token),
+        json={
+            "project_id": str(entity_id),
+            "site_id": str(depot_id),
+            "period": "2026-09",
+            "values": {str(ind_id): 1234.5},
+        },
+    )
+    assert create_resp.status_code == 201
+    created_id = create_resp.json()["id"]
+
+    # List
+    list_resp = await async_client.get(
+        f"/api/v1/indicator-values?project_id={entity_id}&period=2026-09",
+        headers=auth_headers(token),
+    )
+    assert list_resp.status_code == 200
+    items = list_resp.json()
+    assert len(items) >= 1
+    target = next((x for x in items if x["id"] == created_id), None)
+    assert target is not None
+    assert target["status"] == "draft"
+    assert target["values"][str(ind_id)] == 1234.5
+
+    # Get single
+    get_resp = await async_client.get(
+        f"/api/v1/indicator-values/{created_id}",
+        headers=auth_headers(token),
+    )
+    assert get_resp.status_code == 200
+    data = get_resp.json()
+    assert data["id"] == created_id
+    assert data["values"][str(ind_id)] == 1234.5
+

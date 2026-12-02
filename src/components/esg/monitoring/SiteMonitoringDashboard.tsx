@@ -1,26 +1,26 @@
-import React, { useState, useMemo } from 'react';
-import { Layers, Activity, Calendar, Download, RefreshCw, Info } from 'lucide-react';
+import React, { useState, useMemo } from "react";
+import { Layers, Activity, Calendar, Download, RefreshCw, Info } from "lucide-react";
 import {
   computeAggregateKpis,
   INITIAL_FILTERS,
   FilterState,
   FIRST_MONTH,
   LAST_MONTH,
-} from '@/lib/esg-site-monitoring-adapter';
-import { DashboardFilters } from './DashboardFilters';
-import { KpiCardsRow } from './KpiCardsRow';
-import { EnergyEfficiencyCard } from './EnergyEfficiencyCard';
-import { OperationalCharts } from './OperationalCharts';
-import { EnvironmentalCharts } from './EnvironmentalCharts';
-import { ProjectComparisonTable } from './ProjectComparisonTable';
-import { DataCoverageGrid } from './DataCoverageGrid';
-import { SourceIssuesList } from './SourceIssuesList';
-import { ProjectDetailDrawer } from './ProjectDetailDrawer';
-import { Button } from '@/components/ui/button';
+} from "@/lib/esg-site-monitoring-adapter";
+import { DashboardFilters } from "./DashboardFilters";
+import { KpiCardsRow } from "./KpiCardsRow";
+import { EnergyEfficiencyCard } from "./EnergyEfficiencyCard";
+import { OperationalCharts } from "./OperationalCharts";
+import { EnvironmentalCharts } from "./EnvironmentalCharts";
+import { ProjectComparisonTable } from "./ProjectComparisonTable";
+import { DataCoverageGrid } from "./DataCoverageGrid";
+import { SourceIssuesList } from "./SourceIssuesList";
+import { ProjectDetailDrawer } from "./ProjectDetailDrawer";
+import { Button } from "@/components/ui/button";
 
 export function SiteMonitoringDashboard() {
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
-  const [energyUnit, setEnergyUnit] = useState<'kWh' | 'MWh'>('kWh');
+  const [energyUnit, setEnergyUnit] = useState<"kWh" | "MWh">("kWh");
   const [selectedDrawerProjectId, setSelectedDrawerProjectId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -35,13 +35,13 @@ export function SiteMonitoringDashboard() {
 
   // Subtitle coverage text
   const periodText =
-    filters.periodType === 'all'
+    filters.periodType === "all"
       ? `${FIRST_MONTH} to ${LAST_MONTH}`
-      : filters.periodType === 'month'
-      ? filters.selectedMonth
-      : filters.periodType === 'quarter'
-      ? filters.selectedQuarter
-      : `${filters.customRange.from} to ${filters.customRange.to}`;
+      : filters.periodType === "month"
+        ? filters.selectedMonth
+        : filters.periodType === "quarter"
+          ? filters.selectedQuarter
+          : `${filters.customRange.from} to ${filters.customRange.to}`;
 
   const coverageSubtitle = `${periodText} · ${kpis.projectCount} projects selected · ${kpis.reportingCountDistance} reporting operational records`;
 
@@ -70,7 +70,7 @@ export function SiteMonitoringDashboard() {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => setEnergyUnit(energyUnit === 'kWh' ? 'MWh' : 'kWh')}
+            onClick={() => setEnergyUnit(energyUnit === "kWh" ? "MWh" : "kWh")}
             className="h-9 text-[12px] font-semibold gap-1.5"
           >
             Unit: {energyUnit} (click to toggle)
@@ -79,18 +79,10 @@ export function SiteMonitoringDashboard() {
       </div>
 
       {/* Performance Filters */}
-      <DashboardFilters
-        filters={filters}
-        onChange={setFilters}
-        onReset={handleResetFilters}
-      />
+      <DashboardFilters filters={filters} onChange={setFilters} onReset={handleResetFilters} />
 
       {/* KPI Cards Row (5 Cards) */}
-      <KpiCardsRow
-        kpis={kpis}
-        energyUnit={energyUnit}
-        onEnergyUnitToggle={setEnergyUnit}
-      />
+      <KpiCardsRow kpis={kpis} energyUnit={energyUnit} onEnergyUnitToggle={setEnergyUnit} />
 
       {/* Energy Efficiency Metric (Monitor & Review) */}
       <EnergyEfficiencyCard
@@ -109,10 +101,7 @@ export function SiteMonitoringDashboard() {
       />
 
       {/* Environmental Impact (CO2, Diesel, NOx, SO2, PM, Trees) */}
-      <EnvironmentalCharts
-        filters={filters}
-        kpis={kpis}
-      />
+      <EnvironmentalCharts filters={filters} kpis={kpis} />
 
       {/* Project Comparison Table */}
       <ProjectComparisonTable

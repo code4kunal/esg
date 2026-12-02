@@ -1,25 +1,27 @@
-import React from 'react';
-import { X, Layers, Route, Truck, Zap, Fuel, Leaf, ShieldAlert, Calendar } from 'lucide-react';
+import React from "react";
+import { X, Layers, Route, Truck, Zap, Fuel, Leaf, ShieldAlert, Calendar } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   PROJECTS,
   MONTHLY_RECORDS,
   DATA_ISSUES,
   MonthlyRecord,
-} from '@/lib/esg-site-monitoring-adapter';
-import { cn } from '@/lib/utils';
+} from "@/lib/esg-site-monitoring-adapter";
+import { cn } from "@/lib/utils";
 
 interface ProjectDetailDrawerProps {
   projectId: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  energyUnit: 'kWh' | 'MWh';
+  energyUnit: "kWh" | "MWh";
 }
 
 export function ProjectDetailDrawer({
@@ -34,7 +36,7 @@ export function ProjectDetailDrawer({
   if (!project) return null;
 
   const records = MONTHLY_RECORDS.filter((r) => r.projectId === projectId).sort((a, b) =>
-    a.month.localeCompare(b.month)
+    a.month.localeCompare(b.month),
   );
 
   const issues = DATA_ISSUES.filter((i) => i.projectId === projectId);
@@ -75,7 +77,9 @@ export function ProjectDetailDrawer({
 
             <div className="text-right text-[12px]">
               <span className="text-muted-foreground block">Tracker Fleet Size</span>
-              <span className="font-bold text-foreground text-[16px]">{project.trackerFleetSize} vehicles</span>
+              <span className="font-bold text-foreground text-[16px]">
+                {project.trackerFleetSize} vehicles
+              </span>
             </div>
           </div>
         </DialogHeader>
@@ -86,7 +90,7 @@ export function ProjectDetailDrawer({
             <span className="text-[10.5px] font-semibold uppercase text-muted-foreground block">
               Active Vehicles (Reported)
             </span>
-            <span className="num text-[20px] font-bold text-foreground">{latestVeh ?? '—'}</span>
+            <span className="num text-[20px] font-bold text-foreground">{latestVeh ?? "—"}</span>
           </div>
 
           <div className="rounded-xl border border-border/60 bg-muted/20 p-3.5 space-y-1">
@@ -104,8 +108,8 @@ export function ProjectDetailDrawer({
             </span>
             <span className="num text-[20px] font-bold text-foreground">
               {totalKwh > 0
-                ? Math.round(energyUnit === 'kWh' ? totalKwh : totalKwh / 1000).toLocaleString()
-                : 'No data'}
+                ? Math.round(energyUnit === "kWh" ? totalKwh : totalKwh / 1000).toLocaleString()
+                : "No data"}
             </span>
           </div>
 
@@ -115,11 +119,14 @@ export function ProjectDetailDrawer({
             </span>
             <div className="flex items-baseline gap-1">
               <span className="num text-[20px] font-bold text-primary">
-                {totalKm > 0 ? (totalKwh / totalKm).toFixed(2) : '0.00'}
+                {totalKm > 0 ? (totalKwh / totalKm).toFixed(2) : "0.00"}
               </span>
               <span className="text-[11px] font-semibold text-primary/80">kWh/km</span>
             </div>
-            <span className="text-[9.5px] font-mono text-muted-foreground block truncate" title="Energy Used ÷ Distance">
+            <span
+              className="text-[9.5px] font-mono text-muted-foreground block truncate"
+              title="Energy Used ÷ Distance"
+            >
               kWh ÷ km
             </span>
           </div>
@@ -144,7 +151,7 @@ export function ProjectDetailDrawer({
             <ul className="list-disc list-inside space-y-1 text-muted-foreground">
               {issues.map((i) => (
                 <li key={i.id}>
-                  <strong>{i.month ? `[${i.month}]` : ''}</strong> {i.message}
+                  <strong>{i.month ? `[${i.month}]` : ""}</strong> {i.message}
                 </li>
               ))}
             </ul>
@@ -162,7 +169,9 @@ export function ProjectDetailDrawer({
                   <TableHead className="px-3 py-2 font-semibold text-right">Vehicles</TableHead>
                   <TableHead className="px-3 py-2 font-semibold text-right">Run (km)</TableHead>
                   <TableHead className="px-3 py-2 font-semibold text-right">Energy (kWh)</TableHead>
-                  <TableHead className="px-3 py-2 font-semibold text-right">Est. Diesel (L)</TableHead>
+                  <TableHead className="px-3 py-2 font-semibold text-right">
+                    Est. Diesel (L)
+                  </TableHead>
                   <TableHead className="px-3 py-2 font-semibold text-right">Est. CO2 (t)</TableHead>
                   <TableHead className="px-3 py-2 font-semibold">Quality Status</TableHead>
                 </TableRow>
@@ -170,53 +179,56 @@ export function ProjectDetailDrawer({
               <TableBody className="divide-y divide-border/40">
                 {records.map((r) => {
                   const isExt =
-                    r.quality.distanceKm === 'extrapolated' ||
-                    r.quality.energyKwh === 'extrapolated';
-                  const isAssumed = r.quality.energyKwh === 'assumed';
+                    r.quality.distanceKm === "extrapolated" ||
+                    r.quality.energyKwh === "extrapolated";
+                  const isAssumed = r.quality.energyKwh === "assumed";
 
                   return (
                     <TableRow
                       key={r.month}
                       className={cn(
-                        'hover:bg-muted/15',
-                        isExt && 'bg-blue-500/5',
-                        isAssumed && 'bg-amber-500/5'
+                        "hover:bg-muted/15",
+                        isExt && "bg-blue-500/5",
+                        isAssumed && "bg-amber-500/5",
                       )}
                     >
                       <TableCell className="px-3 py-2 font-mono font-semibold text-foreground">
                         {r.month}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-right num">
-                        {r.metrics.vehicles ?? '—'}
+                        {r.metrics.vehicles ?? "—"}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-right num font-medium text-foreground">
                         {r.metrics.distanceKm != null
                           ? Math.round(r.metrics.distanceKm).toLocaleString()
-                          : '—'}
+                          : "—"}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-right num font-medium">
                         {r.metrics.energyKwh != null
                           ? Math.round(r.metrics.energyKwh).toLocaleString()
-                          : 'No data'}
+                          : "No data"}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-right num">
                         {r.metrics.dieselSavedL != null
                           ? Math.round(r.metrics.dieselSavedL).toLocaleString()
-                          : '—'}
+                          : "—"}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-right num text-emerald-600 dark:text-emerald-400 font-semibold">
-                        {r.metrics.co2t != null ? Math.round(r.metrics.co2t).toLocaleString() : '—'}
+                        {r.metrics.co2t != null ? Math.round(r.metrics.co2t).toLocaleString() : "—"}
                       </TableCell>
                       <TableCell className="px-3 py-2">
                         <span
                           className={cn(
-                            'inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider',
-                            isExt && 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-dashed border-blue-400',
-                            isAssumed && 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
-                            !isExt && !isAssumed && 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                            "inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider",
+                            isExt &&
+                              "bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-dashed border-blue-400",
+                            isAssumed && "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+                            !isExt &&
+                              !isAssumed &&
+                              "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
                           )}
                         >
-                          {isExt ? 'Extrapolated' : isAssumed ? 'Pre-metering Assumed' : 'Reported'}
+                          {isExt ? "Extrapolated" : isAssumed ? "Pre-metering Assumed" : "Reported"}
                         </span>
                       </TableCell>
                     </TableRow>

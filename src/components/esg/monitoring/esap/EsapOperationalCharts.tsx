@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import {
   ResponsiveContainer,
   BarChart,
@@ -11,16 +11,16 @@ import {
   PieChart,
   Pie,
   Cell,
-} from 'recharts';
-import { FileSearch, Layers, Activity } from 'lucide-react';
+} from "recharts";
+import { FileSearch, Layers, Activity } from "lucide-react";
 import {
   getEsapSourceBreakdown,
   getEsapStatusBreakdown,
   getEsapProjectComparison,
   type EsapFilterState,
-} from '@/lib/esg-esap-adapter';
-import { type EsapAction } from '@/lib/esg-data';
-import { Segmented } from '../../Segmented';
+} from "@/lib/esg-esap-adapter";
+import { type EsapAction } from "@/lib/esg-data";
+import { Segmented } from "../../Segmented";
 
 interface EsapOperationalChartsProps {
   actions: EsapAction[];
@@ -28,7 +28,7 @@ interface EsapOperationalChartsProps {
 }
 
 export function EsapOperationalCharts({ actions, filters }: EsapOperationalChartsProps) {
-  const [chartView, setChartView] = useState<'status' | 'source'>('status');
+  const [chartView, setChartView] = useState<"status" | "source">("status");
 
   const statusData = getEsapStatusBreakdown(actions);
   const sourceData = getEsapSourceBreakdown(actions);
@@ -38,9 +38,12 @@ export function EsapOperationalCharts({ actions, filters }: EsapOperationalChart
     <div className="space-y-6">
       <div className="flex items-center justify-between border-b border-border/50 pb-3">
         <div>
-          <h3 className="text-[16px] font-bold text-foreground">ESAP Implementation & Operational Trends</h3>
+          <h3 className="text-[16px] font-bold text-foreground">
+            ESAP Implementation & Operational Trends
+          </h3>
           <p className="text-[12px] text-muted-foreground">
-            Distribution of corrective actions across status categories, origin sources, and project SPVs
+            Distribution of corrective actions across status categories, origin sources, and project
+            SPVs
           </p>
         </div>
       </div>
@@ -53,9 +56,13 @@ export function EsapOperationalCharts({ actions, filters }: EsapOperationalChart
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <Activity className="h-4 w-4" />
               </div>
-              <span className="text-[13.5px] font-bold text-foreground">Action Status Breakdown</span>
+              <span className="text-[13.5px] font-bold text-foreground">
+                Action Status Breakdown
+              </span>
             </div>
-            <span className="text-[11px] text-muted-foreground">Open, In Progress, Overdue, Closed</span>
+            <span className="text-[11px] text-muted-foreground">
+              Open, In Progress, Overdue, Closed
+            </span>
           </div>
 
           <div className="h-[280px] w-full pt-2">
@@ -63,14 +70,14 @@ export function EsapOperationalCharts({ actions, filters }: EsapOperationalChart
               <PieChart>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: 'var(--color-card)',
-                    borderColor: 'var(--color-border)',
-                    borderRadius: '12px',
-                    fontSize: '12px',
+                    backgroundColor: "var(--color-card)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: "12px",
+                    fontSize: "12px",
                   }}
                   formatter={(value: any, name: any) => [`${value} actions`, name]}
                 />
-                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
+                <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "10px" }} />
                 <Pie
                   data={statusData}
                   cx="50%"
@@ -97,7 +104,9 @@ export function EsapOperationalCharts({ actions, filters }: EsapOperationalChart
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                 <Layers className="h-4 w-4" />
               </div>
-              <span className="text-[13.5px] font-bold text-foreground">Actions by Origin Source</span>
+              <span className="text-[13.5px] font-bold text-foreground">
+                Actions by Origin Source
+              </span>
             </div>
             <span className="text-[11px] text-muted-foreground">ESDD, ESIA, Audits & Policies</span>
           </div>
@@ -110,16 +119,34 @@ export function EsapOperationalCharts({ actions, filters }: EsapOperationalChart
                 <YAxis stroke="var(--color-muted-foreground)" fontSize={11} allowDecimals={false} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: 'var(--color-card)',
-                    borderColor: 'var(--color-border)',
-                    borderRadius: '12px',
-                    fontSize: '12px',
+                    backgroundColor: "var(--color-card)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: "12px",
+                    fontSize: "12px",
                   }}
                 />
-                <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
-                <Bar dataKey="open" name="Active / Open" fill="#3b82f6" radius={[4, 4, 0, 0]} stackId="a" />
-                <Bar dataKey="overdue" name="Overdue" fill="#ef4444" radius={[4, 4, 0, 0]} stackId="a" />
-                <Bar dataKey="closed" name="Closed" fill="#10b981" radius={[4, 4, 0, 0]} stackId="a" />
+                <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "10px" }} />
+                <Bar
+                  dataKey="open"
+                  name="Active / Open"
+                  fill="#3b82f6"
+                  radius={[4, 4, 0, 0]}
+                  stackId="a"
+                />
+                <Bar
+                  dataKey="overdue"
+                  name="Overdue"
+                  fill="#ef4444"
+                  radius={[4, 4, 0, 0]}
+                  stackId="a"
+                />
+                <Bar
+                  dataKey="closed"
+                  name="Closed"
+                  fill="#10b981"
+                  radius={[4, 4, 0, 0]}
+                  stackId="a"
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -150,17 +177,23 @@ export function EsapOperationalCharts({ actions, filters }: EsapOperationalChart
               <YAxis stroke="var(--color-muted-foreground)" fontSize={11} allowDecimals={false} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: 'var(--color-card)',
-                  borderColor: 'var(--color-border)',
-                  borderRadius: '12px',
-                  fontSize: '12px',
+                  backgroundColor: "var(--color-card)",
+                  borderColor: "var(--color-border)",
+                  borderRadius: "12px",
+                  fontSize: "12px",
                 }}
               />
-              <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
+              <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "10px" }} />
               <Bar dataKey="open" name="Open" fill="#3b82f6" stackId="p" />
               <Bar dataKey="inProgress" name="In Progress" fill="#f59e0b" stackId="p" />
               <Bar dataKey="overdue" name="Overdue" fill="#ef4444" stackId="p" />
-              <Bar dataKey="closed" name="Closed" fill="#10b981" radius={[4, 4, 0, 0]} stackId="p" />
+              <Bar
+                dataKey="closed"
+                name="Closed"
+                fill="#10b981"
+                radius={[4, 4, 0, 0]}
+                stackId="p"
+              />
             </BarChart>
           </ResponsiveContainer>
         </div>

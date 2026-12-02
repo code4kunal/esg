@@ -1,7 +1,16 @@
 node_modules
 dist
+.output
+.tanstack
 .env.local
 .env
+# backend/.env holds secrets — `COPY backend/` must never bake it into the image
+**/.env
+**/.env.*
+!**/.env.example
+backend/.venv
+backend/__pycache__
+backend/.pytest_cache
 .git
 .gitignore
 .vscode

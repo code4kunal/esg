@@ -14,16 +14,18 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSearch } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
-import { NOTIFICATIONS, PERIODS, PROJECT_LIFECYCLES, type EsgNotification } from "@/lib/esg-data";
+import { NOTIFICATIONS, PERIODS, type EsgNotification } from "@/lib/esg-data";
 import { useEsg, type Audience } from "./primitives";
 import { DateRangePicker, ScopeWheelPicker } from "./WheelPicker";
 import { Segmented } from "./Segmented";
 import { getCurrentUser } from "@/lib/auth";
 import { getRoleFromEmail, ESG_ROLES_CONFIG } from "@/lib/esg-roles";
+import { NEW_ESG_AREAS, SHOW_LEGACY_ESG, isLegacyEsgArea } from "@/lib/esg-modules";
 import { generateEscalations } from "@/lib/esg-escalations";
 
 const AREAS: { key: string; label: string }[] = [
   { key: "overview", label: "Overview" },
+  { key: "sites", label: "Sites & Compliance" },
   { key: "esms", label: "ESMS" },
   { key: "projects", label: "Project Regulatory Compliance" },
   { key: "reports", label: "Reporting" },
@@ -32,59 +34,66 @@ const AREAS: { key: string; label: string }[] = [
 ];
 
 function ProjectFilterControl() {
-  const { projectId, setProjectId } = useEsg();
-  const activeProj = PROJECT_LIFECYCLES.find((p) => p.projectId === projectId);
+  const { projectId, setProjectId, sites } = useEsg();
+  const activeSite = sites.state.sites.find((s) => s.id === projectId);
 
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/8 px-2.5 text-[12px] font-medium text-primary transition-colors hover:bg-primary/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-          aria-label={`Project filter: ${activeProj ? activeProj.project : "All Projects"}`}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/8 px-2.5 text-[12px] font-medium text-primary transition-colors hover:bg-primary/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 cursor-pointer"
+          aria-label={`Site filter: ${activeSite ? activeSite.name : "All Sites"}`}
         >
           <Building2 className="h-3.5 w-3.5" aria-hidden />
           <span className="truncate max-w-[180px]">
-            {activeProj ? activeProj.project : "All Projects"}
+            {activeSite ? activeSite.name : "All Sites"}
           </span>
           <ChevronDown className="h-3 w-3 opacity-60" aria-hidden />
         </button>
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-[240px] rounded-xl border-border/60 p-1.5 shadow-elevated bg-card"
+        className="w-[260px] rounded-xl border-border/60 p-1.5 shadow-elevated bg-card"
       >
         <div className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/75 border-b border-border/40 mb-1">
-          Select Project
+          Select Site
         </div>
-        <div className="space-y-0.5">
+        <div className="space-y-0.5 max-h-[300px] overflow-auto">
           <button
             type="button"
             onClick={() => setProjectId(null)}
             className={cn(
-              "flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-muted/60",
+              "flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-muted/60 cursor-pointer",
               projectId === null
                 ? "bg-muted font-semibold text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            All Projects
+            All Sites
           </button>
-          {PROJECT_LIFECYCLES.map((p) => (
-            <button
-              key={p.projectId}
-              type="button"
-              onClick={() => setProjectId(p.projectId)}
-              className={cn(
-                "flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-muted/60",
-                projectId === p.projectId
-                  ? "bg-muted font-semibold text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {p.project}
-            </button>
-          ))}
+          {sites.state.sites.length === 0 ? (
+            <div className="px-2.5 py-2 text-[11px] text-muted-foreground italic">
+              No sites onboarded yet
+            </div>
+          ) : (
+            sites.state.sites.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setProjectId(s.id)}
+                className={cn(
+                  "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-muted/60 cursor-pointer",
+                  projectId === s.id
+                    ? "bg-muted font-semibold text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <span className="truncate">{s.name}</span>
+                <span className="text-[10px] font-mono text-muted-foreground/60">{s.siteopsCode}</span>
+              </button>
+            ))
+          )}
         </div>
       </PopoverContent>
     </Popover>
@@ -135,8 +144,10 @@ const NOTIF_ICON: Record<string, any> = {
 
 function NotificationsBell() {
   const { goto } = useEsg();
-  const [activeFilter, setActiveFilter] = useState<"all" | "action" | "escalation" | "reminder">("all");
-  
+  const [activeFilter, setActiveFilter] = useState<"all" | "action" | "escalation" | "reminder">(
+    "all",
+  );
+
   const currentUser = getCurrentUser();
   const userNotifs = useMemo(() => {
     return generateEscalations(currentUser ? currentUser.email : null);
@@ -217,7 +228,7 @@ function NotificationsBell() {
                   "text-[10.5px] px-2.5 py-0.5 rounded-full font-bold capitalize transition-all border cursor-pointer",
                   activeFilter === f
                     ? "bg-primary text-primary-foreground border-primary/20"
-                    : "bg-muted/40 text-muted-foreground border-border/60 hover:bg-muted/80"
+                    : "bg-muted/40 text-muted-foreground border-border/60 hover:bg-muted/80",
                 )}
               >
                 {f === "action" ? "Action Required" : f}
@@ -242,18 +253,22 @@ function NotificationsBell() {
               const Icon = NOTIF_ICON[n.kind] || Bell;
               const isEscalation = n.kind === "escalation";
               const isReminder = n.kind === "reminder";
-              
-              const levelLabel = n.level !== undefined 
-                ? (n.level === 3 || n.level === 4 ? `CRITICAL · LEVEL ${n.level}` : `ESCALATION · LEVEL ${n.level}`)
-                : "NOTIFICATION";
 
-              const headerColor = n.level !== undefined && n.level >= 3
-                ? "text-destructive bg-destructive/8 border border-destructive/15"
-                : isEscalation
-                  ? "text-destructive bg-destructive/5 border border-destructive/10"
-                  : isReminder
-                    ? "text-warning bg-warning/8 border border-warning/15"
-                    : "text-primary bg-primary/8 border border-primary/15";
+              const levelLabel =
+                n.level !== undefined
+                  ? n.level === 3 || n.level === 4
+                    ? `CRITICAL · LEVEL ${n.level}`
+                    : `ESCALATION · LEVEL ${n.level}`
+                  : "NOTIFICATION";
+
+              const headerColor =
+                n.level !== undefined && n.level >= 3
+                  ? "text-destructive bg-destructive/8 border border-destructive/15"
+                  : isEscalation
+                    ? "text-destructive bg-destructive/5 border border-destructive/10"
+                    : isReminder
+                      ? "text-warning bg-warning/8 border border-warning/15"
+                      : "text-primary bg-primary/8 border border-primary/15";
 
               const clickable = !!(n.recordId || n.indicatorId || n.policyId);
 
@@ -262,15 +277,20 @@ function NotificationsBell() {
                   key={n.id}
                   className={cn(
                     "flex flex-col gap-2 p-4 text-left border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors",
-                    n.unread && "bg-primary/3"
+                    n.unread && "bg-primary/3",
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className={cn("text-[9px] font-extrabold px-1.5 py-0.5 rounded", headerColor)}>
+                    <span
+                      className={cn("text-[9px] font-extrabold px-1.5 py-0.5 rounded", headerColor)}
+                    >
                       {levelLabel}
                     </span>
                     <span className="text-[9.5px] text-muted-foreground font-semibold num">
-                      {new Date(n.when).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                      {new Date(n.when).toLocaleDateString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                      })}
                     </span>
                   </div>
 
@@ -364,9 +384,15 @@ function getPageTitle(area: string, sub?: string) {
         return "Project Regulatory Compliance";
     }
   }
-  if (area === "reports") return "Compliance Reporting";
+  if (area === "reports") return SHOW_LEGACY_ESG ? "Compliance Reporting" : "AMR & BRSR reports";
+  if (area === "sites") return SHOW_LEGACY_ESG ? "Sites & Compliance" : "Sites & compliances";
   if (area === "vendors") return "Vendor Management";
-  if (area === "masters") return "System Masters";
+  if (area === "masters") return SHOW_LEGACY_ESG ? "System Masters" : "Setup";
+  if (area === "monitoring") return "Site monitoring (6A · 6B)";
+  if (area === "portal") return "ESG Data Portal";
+  if (area === "lifecycle") return "E&S lifecycle";
+  if (area === "tasks") return "Tasks";
+  if (area === "review") return "Review";
   return "Overview Dashboard";
 }
 
@@ -379,7 +405,11 @@ export function EsgHeader({ area }: { area: string }) {
   const currentUser = getCurrentUser();
   const esgRole = currentUser ? getRoleFromEmail(currentUser.email) : "esg_team";
   const roleConfig = ESG_ROLES_CONFIG[esgRole] || ESG_ROLES_CONFIG.esg_team;
-  const allowedAreas = AREAS.filter((a) => roleConfig.tabs.includes(a.key));
+  // New approach: Sites + Setup for everyone with ESG access (backend checks
+  // permissions). Legacy: the earlier email-guessed role → tabs mapping.
+  const allowedAreas = SHOW_LEGACY_ESG
+    ? AREAS.filter((a) => roleConfig.tabs.includes(a.key))
+    : NEW_ESG_AREAS;
 
   return (
     <div className="space-y-4">
@@ -395,7 +425,7 @@ export function EsgHeader({ area }: { area: string }) {
           <span className="h-4 w-[1px] bg-border/60" />
           <div className="flex flex-col">
             <span className="text-[10.5px] font-semibold text-muted-foreground/80 tracking-wide uppercase">
-              ESG Module / {AREAS.find((a) => a.key === area)?.label || area}
+              ESG Module / {allowedAreas.find((a) => a.key === area)?.label || area}
               {sub ? ` / ${getPageTitle(area, sub)}` : ""}
             </span>
             <span className="text-[14px] font-bold text-foreground tracking-tight select-none">
@@ -405,15 +435,18 @@ export function EsgHeader({ area }: { area: string }) {
         </div>
       )}
 
-      {/* Audience lens leads on the left — it changes what every screen shows. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <AudienceControl />
-        <div className="ml-auto flex flex-wrap items-center gap-2.5">
-          <ProjectFilterControl />
-          <DateRangePicker />
-          <NotificationsBell />
+      {/* Earlier module's dashboard controls (audience lens, project / period
+          filters, notifications) — they drive the hidden legacy screens only. */}
+      {(SHOW_LEGACY_ESG || isLegacyEsgArea(area)) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <AudienceControl />
+          <div className="ml-auto flex flex-wrap items-center gap-2.5">
+            <ProjectFilterControl />
+            <DateRangePicker />
+            <NotificationsBell />
+          </div>
         </div>
-      </div>
+      )}
 
       <Segmented
         ariaLabel="ESG areas"

@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 import {
   FileSearch,
   Link2,
@@ -8,22 +8,11 @@ import {
   CheckCircle2,
   AlertTriangle,
   Clock,
-} from 'lucide-react';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import {
-  esapSourceLabel,
-  esapState,
-  fmtDate,
-  personById,
-  type EsapAction,
-} from '@/lib/esg-data';
+} from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { esapSourceLabel, esapState, fmtDate, personById, type EsapAction } from "@/lib/esg-data";
 
 interface EsapDetailDrawerProps {
   action: EsapAction | null;
@@ -43,7 +32,7 @@ export function EsapDetailDrawer({
   if (!action) return null;
 
   const st = esapState(action);
-  const closed = action.status === 'closed';
+  const closed = action.status === "closed";
   const owner = personById(action.ownerId);
   const src = esapSourceLabel(action.source);
 
@@ -68,23 +57,23 @@ export function EsapDetailDrawer({
 
             <span
               className={cn(
-                'inline-flex items-center justify-center gap-1 rounded-md px-3 py-1 text-[11px] font-semibold uppercase tracking-wider',
+                "inline-flex items-center justify-center gap-1 rounded-md px-3 py-1 text-[11px] font-semibold uppercase tracking-wider",
                 closed
-                  ? 'bg-success/12 text-success'
-                  : st === 'overdue'
-                  ? 'bg-destructive/12 text-destructive'
-                  : action.status === 'in-progress'
-                  ? 'bg-warning/14 text-warning'
-                  : 'bg-muted text-muted-foreground',
+                  ? "bg-success/12 text-success"
+                  : st === "overdue"
+                    ? "bg-destructive/12 text-destructive"
+                    : action.status === "in-progress"
+                      ? "bg-warning/14 text-warning"
+                      : "bg-muted text-muted-foreground",
               )}
             >
               {closed
-                ? 'Closed'
-                : st === 'overdue'
-                ? 'Overdue'
-                : action.status === 'in-progress'
-                ? 'In progress'
-                : 'Open'}
+                ? "Closed"
+                : st === "overdue"
+                  ? "Overdue"
+                  : action.status === "in-progress"
+                    ? "In progress"
+                    : "Open"}
             </span>
           </div>
         </DialogHeader>
@@ -121,7 +110,7 @@ export function EsapDetailDrawer({
             </span>
             <div className="flex items-center gap-1.5 font-semibold text-foreground">
               <User className="h-3.5 w-3.5 text-muted-foreground" />
-              {owner?.name ?? action.ownerId} ({owner?.role ?? 'Owner'})
+              {owner?.name ?? action.ownerId} ({owner?.role ?? "Owner"})
             </div>
           </div>
 
@@ -132,8 +121,14 @@ export function EsapDetailDrawer({
             </span>
             <div className="flex items-center gap-1.5 font-semibold">
               <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
-              <span className={cn(st === 'overdue' && !closed ? 'text-destructive font-bold' : 'text-foreground')}>
-                {closed && action.closedOn ? `Closed on ${fmtDate(action.closedOn)}` : fmtDate(action.due)}
+              <span
+                className={cn(
+                  st === "overdue" && !closed ? "text-destructive font-bold" : "text-foreground",
+                )}
+              >
+                {closed && action.closedOn
+                  ? `Closed on ${fmtDate(action.closedOn)}`
+                  : fmtDate(action.due)}
               </span>
             </div>
           </div>
@@ -146,15 +141,15 @@ export function EsapDetailDrawer({
             <div>
               <span
                 className={cn(
-                  'inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize',
-                  action.severity === 'major'
-                    ? 'bg-destructive/12 text-destructive'
-                    : action.severity === 'observation'
-                    ? 'bg-muted text-muted-foreground'
-                    : 'bg-warning/14 text-warning',
+                  "inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize",
+                  action.severity === "major"
+                    ? "bg-destructive/12 text-destructive"
+                    : action.severity === "observation"
+                      ? "bg-muted text-muted-foreground"
+                      : "bg-warning/14 text-warning",
                 )}
               >
-                {action.severity ?? 'minor'}
+                {action.severity ?? "minor"}
               </span>
             </div>
           </div>
@@ -162,19 +157,25 @@ export function EsapDetailDrawer({
 
         {/* Audit Log / History Timeline */}
         <div className="space-y-3">
-          <h4 className="text-[13px] font-bold text-foreground">Action Timeline & Compliance Audit Log</h4>
+          <h4 className="text-[13px] font-bold text-foreground">
+            Action Timeline & Compliance Audit Log
+          </h4>
           <div className="space-y-2 border-l-2 border-border/60 pl-4 text-[12px]">
             <div className="relative space-y-0.5">
               <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-primary" />
-              <span className="font-semibold text-foreground">Action Created & Logged into Register</span>
+              <span className="font-semibold text-foreground">
+                Action Created & Logged into Register
+              </span>
               <span className="block text-[11px] text-muted-foreground">Source: {src.label}</span>
             </div>
 
-            {action.status === 'in-progress' && (
+            {action.status === "in-progress" && (
               <div className="relative space-y-0.5 pt-2">
                 <span className="absolute -left-[21px] top-3.5 h-2.5 w-2.5 rounded-full bg-amber-500" />
                 <span className="font-semibold text-foreground">In Progress — Work Started</span>
-                <span className="block text-[11px] text-muted-foreground">Assigned to {owner?.name}</span>
+                <span className="block text-[11px] text-muted-foreground">
+                  Assigned to {owner?.name}
+                </span>
               </div>
             )}
 
@@ -203,7 +204,7 @@ export function EsapDetailDrawer({
               }}
               className="font-bold text-[12px]"
             >
-              {action.status === 'open' ? 'Start Implementation' : 'Mark Action Closed'}
+              {action.status === "open" ? "Start Implementation" : "Mark Action Closed"}
             </Button>
           </div>
         )}

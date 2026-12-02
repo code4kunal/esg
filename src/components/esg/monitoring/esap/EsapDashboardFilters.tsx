@@ -1,11 +1,17 @@
-import React from 'react';
-import { Filter, RefreshCw, Layers } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
-import { ESG_GROUP } from '@/lib/esg-data';
-import { type EsapFilterState } from '@/lib/esg-esap-adapter';
+import React from "react";
+import { Filter, RefreshCw, Layers } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { ESG_GROUP } from "@/lib/esg-data";
+import { type EsapFilterState } from "@/lib/esg-esap-adapter";
 
 interface EsapDashboardFiltersProps {
   filters: EsapFilterState;
@@ -14,19 +20,19 @@ interface EsapDashboardFiltersProps {
 }
 
 const STATUS_TABS = [
-  { key: 'all', label: 'All' },
-  { key: 'open', label: 'Open' },
-  { key: 'overdue', label: 'Overdue' },
-  { key: 'closed', label: 'Closed' },
+  { key: "all", label: "All" },
+  { key: "open", label: "Open" },
+  { key: "overdue", label: "Overdue" },
+  { key: "closed", label: "Closed" },
 ] as const;
 
 export function EsapDashboardFilters({ filters, onChange, onReset }: EsapDashboardFiltersProps) {
   const isDefault =
-    filters.sourceKind === 'all' &&
-    filters.projectId === 'all' &&
-    filters.status === 'all' &&
-    filters.severity === 'all' &&
-    filters.ownerId === 'all' &&
+    filters.sourceKind === "all" &&
+    filters.projectId === "all" &&
+    filters.status === "all" &&
+    filters.severity === "all" &&
+    filters.ownerId === "all" &&
     !filters.searchQuery;
 
   return (
@@ -38,7 +44,9 @@ export function EsapDashboardFilters({ filters, onChange, onReset }: EsapDashboa
             <Filter className="h-4 w-4" />
           </div>
           <div>
-            <h3 className="text-[13.5px] font-bold text-foreground">ESAP / ESMP Performance Filters</h3>
+            <h3 className="text-[13.5px] font-bold text-foreground">
+              ESAP / ESMP Performance Filters
+            </h3>
             <p className="text-[11px] text-muted-foreground">
               Filter action register by origin source, project SPV, risk severity, and target status
             </p>
@@ -59,10 +67,10 @@ export function EsapDashboardFilters({ filters, onChange, onReset }: EsapDashboa
                   type="button"
                   onClick={() => onChange({ ...filters, status: tab.key })}
                   className={cn(
-                    'rounded-full px-3.5 py-1 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                    "rounded-full px-3.5 py-1 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                     active
-                      ? 'bg-primary/20 text-primary font-semibold shadow-xs'
-                      : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+                      ? "bg-primary/20 text-primary font-semibold shadow-xs"
+                      : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
                   )}
                 >
                   {tab.label}
@@ -99,11 +107,21 @@ export function EsapDashboardFilters({ filters, onChange, onReset }: EsapDashboa
               <SelectValue placeholder="All Sources" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all" className="text-[12px]">All Sources</SelectItem>
-              <SelectItem value="assessment" className="text-[12px]">Assessments (ESDD/ESIA)</SelectItem>
-              <SelectItem value="internal-audit" className="text-[12px]">Internal Audits</SelectItem>
-              <SelectItem value="external-audit" className="text-[12px]">External Audits</SelectItem>
-              <SelectItem value="policy" className="text-[12px]">Approved Policies</SelectItem>
+              <SelectItem value="all" className="text-[12px]">
+                All Sources
+              </SelectItem>
+              <SelectItem value="assessment" className="text-[12px]">
+                Assessments (ESDD/ESIA)
+              </SelectItem>
+              <SelectItem value="internal-audit" className="text-[12px]">
+                Internal Audits
+              </SelectItem>
+              <SelectItem value="external-audit" className="text-[12px]">
+                External Audits
+              </SelectItem>
+              <SelectItem value="policy" className="text-[12px]">
+                Approved Policies
+              </SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -121,7 +139,9 @@ export function EsapDashboardFilters({ filters, onChange, onReset }: EsapDashboa
               <SelectValue placeholder="All Projects" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all" className="text-[12px]">All Projects</SelectItem>
+              <SelectItem value="all" className="text-[12px]">
+                All Projects
+              </SelectItem>
               {ESG_GROUP.entities.map((e) => (
                 <SelectItem key={e.id} value={e.id} className="text-[12px]">
                   {e.short} — {e.name}
@@ -144,11 +164,21 @@ export function EsapDashboardFilters({ filters, onChange, onReset }: EsapDashboa
               <SelectValue placeholder="All Statuses" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all" className="text-[12px]">All Statuses</SelectItem>
-              <SelectItem value="open" className="text-[12px]">Open</SelectItem>
-              <SelectItem value="in-progress" className="text-[12px]">In Progress</SelectItem>
-              <SelectItem value="overdue" className="text-[12px]">Overdue</SelectItem>
-              <SelectItem value="closed" className="text-[12px]">Closed</SelectItem>
+              <SelectItem value="all" className="text-[12px]">
+                All Statuses
+              </SelectItem>
+              <SelectItem value="open" className="text-[12px]">
+                Open
+              </SelectItem>
+              <SelectItem value="in-progress" className="text-[12px]">
+                In Progress
+              </SelectItem>
+              <SelectItem value="overdue" className="text-[12px]">
+                Overdue
+              </SelectItem>
+              <SelectItem value="closed" className="text-[12px]">
+                Closed
+              </SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -166,10 +196,18 @@ export function EsapDashboardFilters({ filters, onChange, onReset }: EsapDashboa
               <SelectValue placeholder="All Severities" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all" className="text-[12px]">All Severities</SelectItem>
-              <SelectItem value="major" className="text-[12px]">Major NC</SelectItem>
-              <SelectItem value="minor" className="text-[12px]">Minor NC</SelectItem>
-              <SelectItem value="observation" className="text-[12px]">Observation</SelectItem>
+              <SelectItem value="all" className="text-[12px]">
+                All Severities
+              </SelectItem>
+              <SelectItem value="major" className="text-[12px]">
+                Major NC
+              </SelectItem>
+              <SelectItem value="minor" className="text-[12px]">
+                Minor NC
+              </SelectItem>
+              <SelectItem value="observation" className="text-[12px]">
+                Observation
+              </SelectItem>
             </SelectContent>
           </Select>
         </div>

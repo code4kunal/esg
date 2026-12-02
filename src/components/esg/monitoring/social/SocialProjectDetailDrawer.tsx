@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 import {
   Users,
   UserCheck,
@@ -10,10 +10,17 @@ import {
   HeartPulse,
   Award,
   CheckCircle2,
-} from 'lucide-react';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { PROJECTS, MONTHLY_RECORDS } from '@/lib/esg-site-monitoring-adapter';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+} from "lucide-react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { PROJECTS, MONTHLY_RECORDS } from "@/lib/esg-site-monitoring-adapter";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 interface SocialProjectDetailDrawerProps {
   projectId: string | null;
@@ -45,7 +52,7 @@ export function SocialProjectDetailDrawer({
 
   if (latestVehicles === 0) latestVehicles = project.trackerFleetSize;
 
-  const isBus = project.vehicleType === 'E-Bus';
+  const isBus = project.vehicleType === "E-Bus";
   const totalDrivers = Math.round(latestVehicles * (isBus ? 2.0 : 1.8));
   const totalTechnicians = Math.round(latestVehicles * 0.4);
   const driverHours = Math.round(totalKm / 25);
@@ -60,9 +67,7 @@ export function SocialProjectDetailDrawer({
             </span>
             <span className="text-[11.5px] font-mono text-muted-foreground">{project.id}</span>
           </div>
-          <SheetTitle className="text-[20px] font-bold text-foreground">
-            {project.name}
-          </SheetTitle>
+          <SheetTitle className="text-[20px] font-bold text-foreground">{project.name}</SheetTitle>
           <p className="text-[12.5px] text-muted-foreground flex items-center gap-1.5">
             <Building2 className="h-3.5 w-3.5 text-primary" /> {project.client}
           </p>
@@ -79,7 +84,7 @@ export function SocialProjectDetailDrawer({
                 ? totalPassengers > 1000000
                   ? `${(totalPassengers / 1000000).toFixed(2)}M`
                   : totalPassengers.toLocaleString()
-                : 'N/A (Freight)'}
+                : "N/A (Freight)"}
             </span>
             <span className="text-[10.5px] text-emerald-600 dark:text-emerald-400 font-medium">
               Zero-emission public transit
@@ -159,7 +164,7 @@ export function SocialProjectDetailDrawer({
                         <TableCell className="py-2 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
                           {r.metrics.passengers != null
                             ? r.metrics.passengers.toLocaleString()
-                            : 'N/A'}
+                            : "N/A"}
                         </TableCell>
                         <TableCell className="py-2 text-right font-mono">{drv}</TableCell>
                         <TableCell className="py-2 text-right font-mono">{hrs}</TableCell>

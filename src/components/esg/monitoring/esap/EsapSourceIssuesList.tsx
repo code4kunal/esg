@@ -1,7 +1,7 @@
-import React from 'react';
-import { AlertTriangle, ShieldAlert, CheckCircle2, Clock } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { esapSourceLabel, esapState, personById, type EsapAction } from '@/lib/esg-data';
+import React from "react";
+import { AlertTriangle, ShieldAlert, CheckCircle2, Clock } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { esapSourceLabel, esapState, personById, type EsapAction } from "@/lib/esg-data";
 
 interface EsapSourceIssuesListProps {
   allActions: EsapAction[];
@@ -9,17 +9,24 @@ interface EsapSourceIssuesListProps {
 }
 
 export function EsapSourceIssuesList({ allActions, onSelectAction }: EsapSourceIssuesListProps) {
-  const overdueActions = allActions.filter((a) => a.status !== 'closed' && esapState(a) === 'overdue');
-  const majorActions = allActions.filter((a) => a.severity === 'major');
-  const upcomingPolicyActions = allActions.filter((a) => a.source.kind === 'policy' && a.status !== 'closed');
+  const overdueActions = allActions.filter(
+    (a) => a.status !== "closed" && esapState(a) === "overdue",
+  );
+  const majorActions = allActions.filter((a) => a.severity === "major");
+  const upcomingPolicyActions = allActions.filter(
+    (a) => a.source.kind === "policy" && a.status !== "closed",
+  );
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between border-b border-border/50 pb-3">
         <div>
-          <h3 className="text-[16px] font-bold text-foreground">Critical Escalations & Priority Action Flags</h3>
+          <h3 className="text-[16px] font-bold text-foreground">
+            Critical Escalations & Priority Action Flags
+          </h3>
           <p className="text-[12px] text-muted-foreground">
-            High-risk overdue corrective actions, major NC items, and pending policy compliance rollouts
+            High-risk overdue corrective actions, major NC items, and pending policy compliance
+            rollouts
           </p>
         </div>
       </div>
@@ -73,7 +80,9 @@ export function EsapSourceIssuesList({ allActions, onSelectAction }: EsapSourceI
 
                     <div className="flex flex-wrap items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/40">
                       <span>Source: {src.label}</span>
-                      <span className="font-semibold text-foreground">Owner: {owner?.name ?? action.ownerId}</span>
+                      <span className="font-semibold text-foreground">
+                        Owner: {owner?.name ?? action.ownerId}
+                      </span>
                     </div>
                   </div>
                 );
@@ -90,7 +99,9 @@ export function EsapSourceIssuesList({ allActions, onSelectAction }: EsapSourceI
               <ShieldAlert className="h-4 w-4 text-amber-500" />
               <h4 className="text-[13px] font-bold text-foreground">Major NC Sourced Actions</h4>
             </div>
-            <p className="text-[11px] text-muted-foreground">High impact non-conformances across audits</p>
+            <p className="text-[11px] text-muted-foreground">
+              High impact non-conformances across audits
+            </p>
 
             <div className="space-y-2">
               {majorActions.map((a) => (
@@ -102,7 +113,7 @@ export function EsapSourceIssuesList({ allActions, onSelectAction }: EsapSourceI
                   <div className="flex items-center justify-between font-bold text-foreground">
                     <span className="truncate max-w-[180px]">{a.action}</span>
                     <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400">
-                      {a.ncRef || 'Major'}
+                      {a.ncRef || "Major"}
                     </span>
                   </div>
                   <div className="text-[11px] text-muted-foreground truncate">{a.finding}</div>
@@ -125,7 +136,9 @@ export function EsapSourceIssuesList({ allActions, onSelectAction }: EsapSourceI
                   className="rounded-xl border border-border/40 bg-muted/10 p-2 text-[11.5px] flex items-center justify-between cursor-pointer hover:bg-muted/20 transition-colors"
                 >
                   <div>
-                    <span className="font-semibold text-foreground block truncate max-w-[160px]">{a.action}</span>
+                    <span className="font-semibold text-foreground block truncate max-w-[160px]">
+                      {a.action}
+                    </span>
                     <span className="text-[10.5px] text-muted-foreground">Due {a.due}</span>
                   </div>
                   <span className="text-[10px] font-mono rounded bg-primary/10 text-primary px-1.5 py-0.5">

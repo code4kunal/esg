@@ -1,23 +1,36 @@
-import React from 'react';
-import { AlertTriangle, Clock, CheckCircle2, ShieldAlert } from 'lucide-react';
-import { countdownLabel, personById, recordPlace, recordState, typeByKey, type ComplianceRecord } from '@/lib/esg-data';
+import React from "react";
+import { AlertTriangle, Clock, CheckCircle2, ShieldAlert } from "lucide-react";
+import {
+  countdownLabel,
+  personById,
+  recordPlace,
+  recordState,
+  typeByKey,
+  type ComplianceRecord,
+} from "@/lib/esg-data";
 
 interface ComplianceSourceIssuesListProps {
   allRecords: ComplianceRecord[];
   onSelectRecord: (record: ComplianceRecord) => void;
 }
 
-export function ComplianceSourceIssuesList({ allRecords, onSelectRecord }: ComplianceSourceIssuesListProps) {
-  const overdueRecords = allRecords.filter((r) => recordState(r) === 'overdue');
-  const expiringRecords = allRecords.filter((r) => recordState(r) === 'expiring');
+export function ComplianceSourceIssuesList({
+  allRecords,
+  onSelectRecord,
+}: ComplianceSourceIssuesListProps) {
+  const overdueRecords = allRecords.filter((r) => recordState(r) === "overdue");
+  const expiringRecords = allRecords.filter((r) => recordState(r) === "expiring");
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between border-b border-border/50 pb-3">
         <div>
-          <h3 className="text-[16px] font-bold text-foreground">Critical Expiry Escalations & Renewal Queue</h3>
+          <h3 className="text-[16px] font-bold text-foreground">
+            Critical Expiry Escalations & Renewal Queue
+          </h3>
           <p className="text-[12px] text-muted-foreground">
-            Overdue compliance items requiring immediate remediation and upcoming 30-90 day renewal filings
+            Overdue compliance items requiring immediate remediation and upcoming 30-90 day renewal
+            filings
           </p>
         </div>
       </div>
@@ -32,7 +45,9 @@ export function ComplianceSourceIssuesList({ allRecords, onSelectRecord }: Compl
                 Overdue Compliance Items ({overdueRecords.length})
               </h4>
             </div>
-            <span className="text-[11px] text-muted-foreground">Requires immediate legal remediation</span>
+            <span className="text-[11px] text-muted-foreground">
+              Requires immediate legal remediation
+            </span>
           </div>
 
           <div className="space-y-3">
@@ -65,11 +80,17 @@ export function ComplianceSourceIssuesList({ allRecords, onSelectRecord }: Compl
                       </span>
                     </div>
 
-                    <p className="text-muted-foreground">{r.remarks || 'Remediation inspection required.'}</p>
+                    <p className="text-muted-foreground">
+                      {r.remarks || "Remediation inspection required."}
+                    </p>
 
                     <div className="flex flex-wrap items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/40">
-                      <span>Location: {recordPlace(r)} · Regulator: {r.authority}</span>
-                      <span className="font-semibold text-foreground">Owner: {owner?.name ?? r.ownerId}</span>
+                      <span>
+                        Location: {recordPlace(r)} · Regulator: {r.authority}
+                      </span>
+                      <span className="font-semibold text-foreground">
+                        Owner: {owner?.name ?? r.ownerId}
+                      </span>
                     </div>
                   </div>
                 );
@@ -83,9 +104,13 @@ export function ComplianceSourceIssuesList({ allRecords, onSelectRecord }: Compl
           <div className="rounded-2xl border border-border/60 bg-card p-5 shadow-elevated space-y-3">
             <div className="flex items-center gap-2">
               <Clock className="h-4 w-4 text-amber-500" />
-              <h4 className="text-[13px] font-bold text-foreground">Expiring Soon Queue ({expiringRecords.length})</h4>
+              <h4 className="text-[13px] font-bold text-foreground">
+                Expiring Soon Queue ({expiringRecords.length})
+              </h4>
             </div>
-            <p className="text-[11px] text-muted-foreground">Inside statutory renewal lead window</p>
+            <p className="text-[11px] text-muted-foreground">
+              Inside statutory renewal lead window
+            </p>
 
             <div className="space-y-2">
               {expiringRecords.map((r) => {
@@ -102,7 +127,9 @@ export function ComplianceSourceIssuesList({ allRecords, onSelectRecord }: Compl
                         {countdownLabel(r)}
                       </span>
                     </div>
-                    <div className="text-[11px] text-muted-foreground">{recordPlace(r)} · {r.authority}</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      {recordPlace(r)} · {r.authority}
+                    </div>
                   </div>
                 );
               })}

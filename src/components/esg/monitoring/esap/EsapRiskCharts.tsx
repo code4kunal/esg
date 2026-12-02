@@ -1,11 +1,8 @@
-import React from 'react';
-import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from 'recharts';
-import { ShieldAlert, UserCheck, CheckCircle2, AlertTriangle } from 'lucide-react';
-import {
-  getEsapSeverityBreakdown,
-  type EsapFilterState,
-} from '@/lib/esg-esap-adapter';
-import { personById, type EsapAction } from '@/lib/esg-data';
+import React from "react";
+import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from "recharts";
+import { ShieldAlert, UserCheck, CheckCircle2, AlertTriangle } from "lucide-react";
+import { getEsapSeverityBreakdown, type EsapFilterState } from "@/lib/esg-esap-adapter";
+import { personById, type EsapAction } from "@/lib/esg-data";
 
 interface EsapRiskChartsProps {
   actions: EsapAction[];
@@ -16,7 +13,8 @@ export function EsapRiskCharts({ actions, filters }: EsapRiskChartsProps) {
   const severityData = getEsapSeverityBreakdown(actions);
 
   // Group actions by owner
-  const ownerMap: Record<string, { name: string; total: number; closed: number; overdue: number }> = {};
+  const ownerMap: Record<string, { name: string; total: number; closed: number; overdue: number }> =
+    {};
   for (const a of actions) {
     const owner = personById(a.ownerId);
     const name = owner?.name ?? a.ownerId;
@@ -24,8 +22,8 @@ export function EsapRiskCharts({ actions, filters }: EsapRiskChartsProps) {
       ownerMap[a.ownerId] = { name, total: 0, closed: 0, overdue: 0 };
     }
     ownerMap[a.ownerId].total++;
-    if (a.status === 'closed') ownerMap[a.ownerId].closed++;
-    if (a.status !== 'closed' && new Date(a.due) < new Date('2026-10-05')) {
+    if (a.status === "closed") ownerMap[a.ownerId].closed++;
+    if (a.status !== "closed" && new Date(a.due) < new Date("2026-10-05")) {
       ownerMap[a.ownerId].overdue++;
     }
   }
@@ -36,7 +34,9 @@ export function EsapRiskCharts({ actions, filters }: EsapRiskChartsProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-3">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="text-[16px] font-bold text-foreground">Risk Severity & Accountability Matrix</h3>
+            <h3 className="text-[16px] font-bold text-foreground">
+              Risk Severity & Accountability Matrix
+            </h3>
             <span className="inline-flex rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
               Governance & Oversight
             </span>
@@ -55,7 +55,9 @@ export function EsapRiskCharts({ actions, filters }: EsapRiskChartsProps) {
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/10 text-amber-500">
                 <ShieldAlert className="h-4 w-4" />
               </div>
-              <span className="text-[13.5px] font-bold text-foreground">Risk Severity Breakdown</span>
+              <span className="text-[13.5px] font-bold text-foreground">
+                Risk Severity Breakdown
+              </span>
             </div>
           </div>
 
@@ -64,14 +66,14 @@ export function EsapRiskCharts({ actions, filters }: EsapRiskChartsProps) {
               <PieChart>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: 'var(--color-card)',
-                    borderColor: 'var(--color-border)',
-                    borderRadius: '12px',
-                    fontSize: '12px',
+                    backgroundColor: "var(--color-card)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: "12px",
+                    fontSize: "12px",
                   }}
                   formatter={(value: any, name: any) => [`${value} items`, name]}
                 />
-                <Legend wrapperStyle={{ fontSize: '11.5px', paddingTop: '10px' }} />
+                <Legend wrapperStyle={{ fontSize: "11.5px", paddingTop: "10px" }} />
                 <Pie
                   data={severityData}
                   cx="50%"
@@ -100,7 +102,9 @@ export function EsapRiskCharts({ actions, filters }: EsapRiskChartsProps) {
                 Action Owner Workload & Execution Health
               </span>
             </div>
-            <span className="text-[11px] text-muted-foreground">{ownerRows.length} active owners</span>
+            <span className="text-[11px] text-muted-foreground">
+              {ownerRows.length} active owners
+            </span>
           </div>
 
           <div className="space-y-3 pt-1">
@@ -112,9 +116,11 @@ export function EsapRiskCharts({ actions, filters }: EsapRiskChartsProps) {
                   className="rounded-xl border border-border/50 bg-muted/20 p-3 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div className="min-w-[160px]">
-                    <span className="text-[13px] font-semibold text-foreground block">{o.name}</span>
+                    <span className="text-[13px] font-semibold text-foreground block">
+                      {o.name}
+                    </span>
                     <span className="text-[11px] text-muted-foreground">
-                      {o.total} action{o.total === 1 ? '' : 's'} assigned
+                      {o.total} action{o.total === 1 ? "" : "s"} assigned
                     </span>
                   </div>
 

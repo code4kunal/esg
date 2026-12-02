@@ -1,10 +1,10 @@
-import React from 'react';
-import { FileBadge, CheckCircle2, Clock, AlertTriangle, RefreshCw } from 'lucide-react';
-import { type ComplianceKpiStats } from '@/lib/esg-compliance-adapter';
+import React from "react";
+import { FileBadge, CheckCircle2, Clock, AlertTriangle, RefreshCw } from "lucide-react";
+import { type ComplianceKpiStats } from "@/lib/esg-compliance-adapter";
 
 interface ComplianceKpiCardsRowProps {
   kpis: ComplianceKpiStats;
-  onFilterClick?: (status: 'all' | 'valid' | 'expiring' | 'overdue') => void;
+  onFilterClick?: (status: "all" | "valid" | "expiring" | "overdue") => void;
 }
 
 export function ComplianceKpiCardsRow({ kpis, onFilterClick }: ComplianceKpiCardsRowProps) {
@@ -13,7 +13,7 @@ export function ComplianceKpiCardsRow({ kpis, onFilterClick }: ComplianceKpiCard
       {/* 1. Total Compliance Items */}
       <button
         type="button"
-        onClick={() => onFilterClick?.('all')}
+        onClick={() => onFilterClick?.("all")}
         className="rounded-2xl border border-border/60 bg-card p-5 shadow-elevated space-y-2 flex flex-col justify-between text-left transition-all hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 cursor-pointer"
       >
         <div className="flex items-center justify-between text-muted-foreground w-full">
@@ -40,7 +40,7 @@ export function ComplianceKpiCardsRow({ kpis, onFilterClick }: ComplianceKpiCard
       {/* 2. Valid Stock */}
       <button
         type="button"
-        onClick={() => onFilterClick?.('valid')}
+        onClick={() => onFilterClick?.("valid")}
         className="rounded-2xl border border-border/60 bg-card p-5 shadow-elevated space-y-2 flex flex-col justify-between text-left transition-all hover:border-emerald-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 cursor-pointer"
       >
         <div className="flex items-center justify-between text-muted-foreground w-full">
@@ -67,7 +67,7 @@ export function ComplianceKpiCardsRow({ kpis, onFilterClick }: ComplianceKpiCard
       {/* 3. Expiring Soon */}
       <button
         type="button"
-        onClick={() => onFilterClick?.('expiring')}
+        onClick={() => onFilterClick?.("expiring")}
         className="rounded-2xl border border-border/60 bg-card p-5 shadow-elevated space-y-2 flex flex-col justify-between text-left transition-all hover:border-amber-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 cursor-pointer"
       >
         <div className="flex items-center justify-between text-muted-foreground w-full">
@@ -94,7 +94,7 @@ export function ComplianceKpiCardsRow({ kpis, onFilterClick }: ComplianceKpiCard
       {/* 4. Overdue Items */}
       <button
         type="button"
-        onClick={() => onFilterClick?.('overdue')}
+        onClick={() => onFilterClick?.("overdue")}
         className="rounded-2xl border border-border/60 bg-card p-5 shadow-elevated space-y-2 flex flex-col justify-between text-left transition-all hover:border-destructive/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 cursor-pointer"
       >
         <div className="flex items-center justify-between text-muted-foreground w-full">

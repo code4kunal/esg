@@ -345,11 +345,31 @@ const STAGE_TO_NODE_ID: Record<string, string> = {
   "periodic-review": "periodic_review",
 };
 
+/** A real site placed on the chart (new ESG flow). `node` is a node id above. */
+export type DiagramProject = {
+  projectId: string;
+  project: string;
+  /** e.g. "TLPL · greenfield · 12 days in step" */
+  subtitle: string;
+  node: string;
+  blocked?: { reason: string };
+};
+
+type AtNode = ProjectLifecycle | (DiagramProject & { currentStage?: undefined });
+
 export interface EsmsLifecycleDiagramProps {
   onSelectProject?: (projectId: string) => void;
+  /** Real sites; when omitted the chart shows the sample PROJECT_LIFECYCLES. */
+  projects?: DiagramProject[];
+  /** Label for the "open" button, e.g. "site" (default "Lifecycle"). */
+  openLabel?: string;
 }
 
-export function EsmsLifecycleDiagram({ onSelectProject }: EsmsLifecycleDiagramProps) {
+export function EsmsLifecycleDiagram({
+  onSelectProject,
+  projects,
+  openLabel = "Lifecycle",
+}: EsmsLifecycleDiagramProps) {
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [zoomLevel, setZoomLevel] = useState<number>(1);
 
@@ -359,7 +379,8 @@ export function EsmsLifecycleDiagram({ onSelectProject }: EsmsLifecycleDiagramPr
     setZoomLevel((prev) => Math.min(Math.max(0.65, prev + delta), 1.25));
   };
 
-  const getProjectsAtNode = (nodeId: string): ProjectLifecycle[] => {
+  const getProjectsAtNode = (nodeId: string): AtNode[] => {
+    if (projects) return projects.filter((p) => p.node === nodeId);
     return PROJECT_LIFECYCLES.filter((p) => {
       if (STAGE_TO_NODE_ID[p.currentStage] === nodeId) return true;
       if (p.currentStage === nodeId) return true;
@@ -1188,7 +1209,9 @@ export function EsmsLifecycleDiagram({ onSelectProject }: EsmsLifecycleDiagramPr
                       <div>
                         <div className="text-[13px] font-semibold text-foreground">{proj.project}</div>
                         <div className="text-[11px] text-muted-foreground mt-0.5">
-                          {entityById(proj.entityId)?.short || proj.entityId} · {proj.branch} · {lifecycleDaysInStage(proj)} days in stage
+                          {"subtitle" in proj
+                            ? proj.subtitle
+                            : `${entityById(proj.entityId)?.short || proj.entityId} · ${proj.branch} · ${lifecycleDaysInStage(proj)} days in stage`}
                         </div>
                       </div>
                       {proj.blocked ? (
@@ -1212,7 +1235,7 @@ export function EsmsLifecycleDiagram({ onSelectProject }: EsmsLifecycleDiagramPr
                         onClick={() => { onSelectProject(proj.projectId); setSelectedNode(null); }}
                         className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary px-3 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer"
                       >
-                        <span>Open {proj.project} Lifecycle</span>
+                        <span>Open {proj.project} {openLabel}</span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     )}

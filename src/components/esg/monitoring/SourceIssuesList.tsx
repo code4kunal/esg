@@ -1,7 +1,7 @@
-import React from 'react';
-import { AlertTriangle, Info, ShieldAlert, CheckCircle2, Layers } from 'lucide-react';
-import { DATA_ISSUES, PROJECTS, NON_OPERATIONAL } from '@/lib/esg-site-monitoring-adapter';
-import { cn } from '@/lib/utils';
+import React from "react";
+import { AlertTriangle, Info, ShieldAlert, CheckCircle2, Layers } from "lucide-react";
+import { DATA_ISSUES, PROJECTS, NON_OPERATIONAL } from "@/lib/esg-site-monitoring-adapter";
+import { cn } from "@/lib/utils";
 
 export function SourceIssuesList() {
   const noMisProjects = PROJECTS.filter((p) => !p.hasMonthlyData);
@@ -10,9 +10,12 @@ export function SourceIssuesList() {
     <div className="space-y-6">
       <div className="flex items-center justify-between border-b border-border/50 pb-3">
         <div>
-          <h3 className="text-[16px] font-bold text-foreground">Data Audit & Source Flags Register</h3>
+          <h3 className="text-[16px] font-bold text-foreground">
+            Data Audit & Source Flags Register
+          </h3>
           <p className="text-[12px] text-muted-foreground">
-            Documented inconsistencies, cell comments, and data quality flags preserved from source workbook
+            Documented inconsistencies, cell comments, and data quality flags preserved from source
+            workbook
           </p>
         </div>
       </div>
@@ -32,10 +35,10 @@ export function SourceIssuesList() {
               <div
                 key={issue.id}
                 className={cn(
-                  'rounded-xl border p-3.5 space-y-1 text-[12px] transition-colors',
-                  issue.severity === 'review'
-                    ? 'border-amber-500/30 bg-amber-500/5'
-                    : 'border-border/50 bg-muted/20'
+                  "rounded-xl border p-3.5 space-y-1 text-[12px] transition-colors",
+                  issue.severity === "review"
+                    ? "border-amber-500/30 bg-amber-500/5"
+                    : "border-border/50 bg-muted/20",
                 )}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -50,13 +53,13 @@ export function SourceIssuesList() {
 
                   <span
                     className={cn(
-                      'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider',
-                      issue.severity === 'review'
-                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
-                        : 'bg-muted text-muted-foreground'
+                      "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                      issue.severity === "review"
+                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                        : "bg-muted text-muted-foreground",
                     )}
                   >
-                    {issue.severity === 'review' ? 'Needs Verification' : 'Data Note'}
+                    {issue.severity === "review" ? "Needs Verification" : "Data Note"}
                   </span>
                 </div>
 
@@ -75,7 +78,9 @@ export function SourceIssuesList() {
           <div className="rounded-2xl border border-border/60 bg-card p-5 shadow-elevated space-y-3">
             <div className="flex items-center gap-2">
               <Info className="h-4 w-4 text-muted-foreground" />
-              <h4 className="text-[13px] font-bold text-foreground">Projects with No Monthly MIS</h4>
+              <h4 className="text-[13px] font-bold text-foreground">
+                Projects with No Monthly MIS
+              </h4>
             </div>
             <p className="text-[11px] text-muted-foreground">
               Classified in Category Summary but missing monthly operational files:

@@ -1,10 +1,8 @@
-import React from 'react';
-import { Users, Info } from 'lucide-react';
-import {
-  getSocialCoverageGridData,
-} from '@/lib/esg-social-monitoring-adapter';
-import { FilterState, ALL_MONTHS, isMonthInFilterRange } from '@/lib/esg-site-monitoring-adapter';
-import { cn } from '@/lib/utils';
+import React from "react";
+import { Users, Info } from "lucide-react";
+import { getSocialCoverageGridData } from "@/lib/esg-social-monitoring-adapter";
+import { FilterState, ALL_MONTHS, isMonthInFilterRange } from "@/lib/esg-site-monitoring-adapter";
+import { cn } from "@/lib/utils";
 
 interface SocialDataCoverageGridProps {
   filters: FilterState;
@@ -18,9 +16,12 @@ export function SocialDataCoverageGrid({ filters }: SocialDataCoverageGridProps)
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/50 pb-3">
         <div>
-          <h3 className="text-[16px] font-bold text-foreground">Social Metadata Coverage & Completeness Grid</h3>
+          <h3 className="text-[16px] font-bold text-foreground">
+            Social Metadata Coverage & Completeness Grid
+          </h3>
           <p className="text-[12px] text-muted-foreground">
-            Monthly reporting matrix across projects indicating passenger ridership, workforce, and EHS data coverage
+            Monthly reporting matrix across projects indicating passenger ridership, workforce, and
+            EHS data coverage
           </p>
         </div>
 
@@ -77,22 +78,22 @@ export function SocialDataCoverageGrid({ filters }: SocialDataCoverageGridProps)
                   <div
                     key={cell.month}
                     className={cn(
-                      'h-6 flex-1 rounded transition-colors',
-                      cell.status === 'reported' && 'bg-emerald-500/80 hover:bg-emerald-500',
-                      cell.status === 'freight_na' && 'bg-blue-500/80 hover:bg-blue-500',
-                      cell.status === 'extrapolated' &&
-                        'bg-amber-500/80 border border-dashed border-amber-300 hover:bg-amber-500',
-                      cell.status === 'missing' && 'bg-muted border border-border/60',
-                      cell.status === 'no_mis' && 'bg-muted/30 border border-border/30 opacity-40'
+                      "h-6 flex-1 rounded transition-colors",
+                      cell.status === "reported" && "bg-emerald-500/80 hover:bg-emerald-500",
+                      cell.status === "freight_na" && "bg-blue-500/80 hover:bg-blue-500",
+                      cell.status === "extrapolated" &&
+                        "bg-amber-500/80 border border-dashed border-amber-300 hover:bg-amber-500",
+                      cell.status === "missing" && "bg-muted border border-border/60",
+                      cell.status === "no_mis" && "bg-muted/30 border border-border/30 opacity-40",
                     )}
                     title={`${row.project.name} (${cell.month}): ${
-                      cell.status === 'reported'
-                        ? 'Passenger & EHS Data Reported'
-                        : cell.status === 'freight_na'
-                        ? 'E-Truck Freight Logistics (Workforce Only)'
-                        : cell.status === 'extrapolated'
-                        ? 'Scaled / Extrapolated'
-                        : 'No Data'
+                      cell.status === "reported"
+                        ? "Passenger & EHS Data Reported"
+                        : cell.status === "freight_na"
+                          ? "E-Truck Freight Logistics (Workforce Only)"
+                          : cell.status === "extrapolated"
+                            ? "Scaled / Extrapolated"
+                            : "No Data"
                     }`}
                   />
                 ))}

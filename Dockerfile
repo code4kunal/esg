@@ -1,40 +1,48 @@
-# Stage 1: Build the Vite application
-FROM node:20-alpine AS builder
+# Stage 1: Build the Vite + Nitro application
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-# Copy package files and install dependencies
-COPY package*.json ./
-RUN npm ci
+# Copy package files (.npmrc sets legacy-peer-deps=true) and install dependencies
+COPY package*.json .npmrc ./
+RUN npm install
 
 # Copy the rest of the application code
 COPY . .
 
-# Set environment variable so the build uses production optimizations
-ENV NODE_ENV=production
+# Build-time Vite env vars (Vite bakes VITE_* into client/SSR bundles at build time).
+# Override via --build-arg in CI/ECS deployments.
+ARG VITE_SITE_OPS_API_URL=https://platform-service.transvolt.in/api/v1
+ARG VITE_FLEET_ANALYTICS_API_URL=https://fleet-analytics-api.transvolt.org
+ARG VITE_API_URL=http://localhost:8010/api/v1
+ARG VITE_ESG_DATA_SOURCE=api
+ARG VITE_ESG_SHOW_LEGACY=false
 
-# Build the app (outputs to dist/)
+ENV NODE_ENV=production \
+    VITE_SITE_OPS_API_URL=$VITE_SITE_OPS_API_URL \
+    VITE_FLEET_ANALYTICS_API_URL=$VITE_FLEET_ANALYTICS_API_URL \
+    VITE_API_URL=$VITE_API_URL \
+    VITE_ESG_DATA_SOURCE=$VITE_ESG_DATA_SOURCE \
+    VITE_ESG_SHOW_LEGACY=$VITE_ESG_SHOW_LEGACY
+
+# Build the app (Nitro outputs .output/)
 RUN npm run build
 
-# Stage 2: Serve the application using Node.js
-FROM node:20-alpine
+# Stage 2: Serve the built Nitro SSR + static assets
+FROM node:22-alpine
 
 WORKDIR /app
 
-# Copy the built output and necessary files from builder
+ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=4173 \
+    NITRO_HOST=0.0.0.0 \
+    NITRO_PORT=4173
+
+COPY --from=builder /app/.output ./.output
 COPY --from=builder /app/package*.json ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/vite.config.ts ./vite.config.ts
-COPY --from=builder /app/tsconfig.json ./tsconfig.json
 
-COPY --from=builder /app/src ./src
-
-# TanStack Start preview plugin expects server.js, but Lovable outputs index.js
-RUN cp /app/dist/server/index.js /app/dist/server/server.js
-
-# Expose the port used by vite preview (default 4173)
+# Expose the port used by Nitro (4173 to match docker-compose)
 EXPOSE 4173
 
-# Start the application using Vite preview, binding to all interfaces
-CMD ["npm", "run", "preview", "--", "--host", "0.0.0.0"]
+CMD ["node", ".output/server/index.mjs"]

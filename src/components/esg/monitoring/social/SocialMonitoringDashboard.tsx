@@ -1,19 +1,22 @@
-import React, { useState, useMemo } from 'react';
-import { Users, Calendar, Download, RefreshCw, Info } from 'lucide-react';
+import React, { useState, useMemo } from "react";
+import { Users, Calendar, Download, RefreshCw, Info } from "lucide-react";
+import { computeSocialAggregateKpis } from "@/lib/esg-social-monitoring-adapter";
 import {
-  computeSocialAggregateKpis,
-} from '@/lib/esg-social-monitoring-adapter';
-import { FilterState, INITIAL_FILTERS, FIRST_MONTH, LAST_MONTH } from '@/lib/esg-site-monitoring-adapter';
-import { SocialDashboardFilters } from './SocialDashboardFilters';
-import { SocialKpiCardsRow } from './SocialKpiCardsRow';
-import { EnergyEfficiencyCard } from '../EnergyEfficiencyCard';
-import { SocialOperationalCharts } from './SocialOperationalCharts';
-import { SocialImpactCharts } from './SocialImpactCharts';
-import { SocialProjectComparisonTable } from './SocialProjectComparisonTable';
-import { SocialDataCoverageGrid } from './SocialDataCoverageGrid';
-import { SocialSourceIssuesList } from './SocialSourceIssuesList';
-import { SocialProjectDetailDrawer } from './SocialProjectDetailDrawer';
-import { Button } from '@/components/ui/button';
+  FilterState,
+  INITIAL_FILTERS,
+  FIRST_MONTH,
+  LAST_MONTH,
+} from "@/lib/esg-site-monitoring-adapter";
+import { SocialDashboardFilters } from "./SocialDashboardFilters";
+import { SocialKpiCardsRow } from "./SocialKpiCardsRow";
+import { EnergyEfficiencyCard } from "../EnergyEfficiencyCard";
+import { SocialOperationalCharts } from "./SocialOperationalCharts";
+import { SocialImpactCharts } from "./SocialImpactCharts";
+import { SocialProjectComparisonTable } from "./SocialProjectComparisonTable";
+import { SocialDataCoverageGrid } from "./SocialDataCoverageGrid";
+import { SocialSourceIssuesList } from "./SocialSourceIssuesList";
+import { SocialProjectDetailDrawer } from "./SocialProjectDetailDrawer";
+import { Button } from "@/components/ui/button";
 
 export function SocialMonitoringDashboard() {
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
@@ -30,13 +33,13 @@ export function SocialMonitoringDashboard() {
   };
 
   const periodText =
-    filters.periodType === 'all'
+    filters.periodType === "all"
       ? `${FIRST_MONTH} to ${LAST_MONTH}`
-      : filters.periodType === 'month'
-      ? filters.selectedMonth
-      : filters.periodType === 'quarter'
-      ? filters.selectedQuarter
-      : `${filters.customRange.from} to ${filters.customRange.to}`;
+      : filters.periodType === "month"
+        ? filters.selectedMonth
+        : filters.periodType === "quarter"
+          ? filters.selectedQuarter
+          : `${filters.customRange.from} to ${filters.customRange.to}`;
 
   const coverageSubtitle = `${periodText} · ${kpis.projectCount} projects selected · ${kpis.reportingCountPassengers} monthly social records`;
 
@@ -54,10 +57,12 @@ export function SocialMonitoringDashboard() {
             </span>
           </div>
           <p className="text-[12.5px] text-muted-foreground mt-0.5">
-            Monitor public commuter ridership, green driver workforce, safety hours, and EHS compliance across projects.
+            Monitor public commuter ridership, green driver workforce, safety hours, and EHS
+            compliance across projects.
           </p>
           <p className="text-[11.5px] font-medium text-muted-foreground/80 mt-1 flex items-center gap-1.5">
-            <Calendar className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" /> {coverageSubtitle}
+            <Calendar className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />{" "}
+            {coverageSubtitle}
           </p>
         </div>
       </div>
@@ -88,10 +93,7 @@ export function SocialMonitoringDashboard() {
       <SocialImpactCharts filters={filters} kpis={kpis} />
 
       {/* Project Comparison Table */}
-      <SocialProjectComparisonTable
-        filters={filters}
-        onSelectProjectDetails={handleOpenDrawer}
-      />
+      <SocialProjectComparisonTable filters={filters} onSelectProjectDetails={handleOpenDrawer} />
 
       {/* Data Coverage & Completeness Grid */}
       <SocialDataCoverageGrid filters={filters} />

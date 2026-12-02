@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -12,38 +12,42 @@ import {
   Tooltip,
   CartesianGrid,
   Legend,
-} from 'recharts';
-import { Route, Zap, Truck } from 'lucide-react';
-import { getTimeSeriesData, FilterState, PROJECTS } from '@/lib/esg-site-monitoring-adapter';
-import { Segmented } from '../Segmented';
+} from "recharts";
+import { Route, Zap, Truck } from "lucide-react";
+import { getTimeSeriesData, FilterState, PROJECTS } from "@/lib/esg-site-monitoring-adapter";
+import { Segmented } from "../Segmented";
 
 interface OperationalChartsProps {
   filters: FilterState;
-  energyUnit: 'kWh' | 'MWh';
-  onEnergyUnitToggle: (unit: 'kWh' | 'MWh') => void;
+  energyUnit: "kWh" | "MWh";
+  onEnergyUnitToggle: (unit: "kWh" | "MWh") => void;
 }
 
 const PROJECT_COLORS: Record<string, string> = {
-  TMBPL: '#0ea5e9',
-  TUPL: '#10b981',
-  TEOPL: '#f59e0b',
-  NTSPL: '#8b5cf6',
-  UCL: '#ec4899',
-  SCL: '#14b8a6',
-  JM_BAXI: '#6366f1',
+  TMBPL: "#0ea5e9",
+  TUPL: "#10b981",
+  TEOPL: "#f59e0b",
+  NTSPL: "#8b5cf6",
+  UCL: "#ec4899",
+  SCL: "#14b8a6",
+  JM_BAXI: "#6366f1",
 };
 
-export function OperationalCharts({ filters, energyUnit, onEnergyUnitToggle }: OperationalChartsProps) {
+export function OperationalCharts({
+  filters,
+  energyUnit,
+  onEnergyUnitToggle,
+}: OperationalChartsProps) {
   const data = getTimeSeriesData(filters);
-  const [distanceViewMode, setDistanceViewMode] = useState<'total' | 'by_project'>('total');
+  const [distanceViewMode, setDistanceViewMode] = useState<"total" | "by_project">("total");
 
   // Format data for Energy chart depending on unit
   const chartData = data.map((d) => ({
     ...d,
-    energyVal: energyUnit === 'kWh' ? d.totalEnergyKwh : d.totalEnergyKwh / 1000,
+    energyVal: energyUnit === "kWh" ? d.totalEnergyKwh : d.totalEnergyKwh / 1000,
   }));
 
-  const showPerProject = distanceViewMode === 'by_project' && filters.projectId === 'all';
+  const showPerProject = distanceViewMode === "by_project" && filters.projectId === "all";
 
   return (
     <div className="space-y-6">
@@ -64,18 +68,20 @@ export function OperationalCharts({ filters, energyUnit, onEnergyUnitToggle }: O
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <Route className="h-4 w-4" />
               </div>
-              <span className="text-[13.5px] font-bold text-foreground">Distance Travelled Over Time</span>
+              <span className="text-[13.5px] font-bold text-foreground">
+                Distance Travelled Over Time
+              </span>
             </div>
 
-            {filters.projectId === 'all' && (
-              <Segmented<'total' | 'by_project'>
+            {filters.projectId === "all" && (
+              <Segmented<"total" | "by_project">
                 ariaLabel="Distance chart mode"
                 size="sm"
                 value={distanceViewMode}
                 onChange={setDistanceViewMode}
                 options={[
-                  { key: 'total', label: 'Total Fleet' },
-                  { key: 'by_project', label: 'By Project' },
+                  { key: "total", label: "Total Fleet" },
+                  { key: "by_project", label: "By Project" },
                 ]}
               />
             )}
@@ -94,24 +100,24 @@ export function OperationalCharts({ filters, energyUnit, onEnergyUnitToggle }: O
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: 'var(--color-card)',
-                      borderColor: 'var(--color-border)',
-                      borderRadius: '12px',
-                      fontSize: '12px',
+                      backgroundColor: "var(--color-card)",
+                      borderColor: "var(--color-border)",
+                      borderRadius: "12px",
+                      fontSize: "12px",
                     }}
                     formatter={(value: any, name: any) => [
                       `${Number(value).toLocaleString()} km`,
-                      String(name).replace('km_', ''),
+                      String(name).replace("km_", ""),
                     ]}
                   />
-                  <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
+                  <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "10px" }} />
                   {PROJECTS.filter((p) => p.hasMonthlyData).map((p) => (
                     <Line
                       key={p.id}
                       type="monotone"
                       dataKey={`km_${p.id}`}
                       name={p.name}
-                      stroke={PROJECT_COLORS[p.id] || '#0ea5e9'}
+                      stroke={PROJECT_COLORS[p.id] || "#0ea5e9"}
                       strokeWidth={2}
                       dot={false}
                     />
@@ -134,12 +140,15 @@ export function OperationalCharts({ filters, energyUnit, onEnergyUnitToggle }: O
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: 'var(--color-card)',
-                      borderColor: 'var(--color-border)',
-                      borderRadius: '12px',
-                      fontSize: '12px',
+                      backgroundColor: "var(--color-card)",
+                      borderColor: "var(--color-border)",
+                      borderRadius: "12px",
+                      fontSize: "12px",
                     }}
-                    formatter={(value: any) => [`${Number(value).toLocaleString()} km`, 'Total Distance']}
+                    formatter={(value: any) => [
+                      `${Number(value).toLocaleString()} km`,
+                      "Total Distance",
+                    ]}
                   />
                   <Area
                     type="monotone"
@@ -162,7 +171,9 @@ export function OperationalCharts({ filters, energyUnit, onEnergyUnitToggle }: O
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                 <Truck className="h-4 w-4" />
               </div>
-              <span className="text-[13.5px] font-bold text-foreground">Fleet Deployment Trend</span>
+              <span className="text-[13.5px] font-bold text-foreground">
+                Fleet Deployment Trend
+              </span>
             </div>
             <span className="text-[11px] text-muted-foreground">Monthly active vehicle count</span>
           </div>
@@ -175,19 +186,19 @@ export function OperationalCharts({ filters, energyUnit, onEnergyUnitToggle }: O
                 <YAxis stroke="var(--color-muted-foreground)" fontSize={11} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: 'var(--color-card)',
-                    borderColor: 'var(--color-border)',
-                    borderRadius: '12px',
-                    fontSize: '12px',
+                    backgroundColor: "var(--color-card)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: "12px",
+                    fontSize: "12px",
                   }}
-                  formatter={(value: any) => [`${value} vehicles`, 'Active Vehicles']}
+                  formatter={(value: any) => [`${value} vehicles`, "Active Vehicles"]}
                 />
                 <Line
                   type="stepAfter"
                   dataKey="totalVehicles"
                   stroke="#10b981"
                   strokeWidth={2.5}
-                  dot={{ r: 3, fill: '#10b981' }}
+                  dot={{ r: 3, fill: "#10b981" }}
                 />
               </LineChart>
             </ResponsiveContainer>
@@ -213,10 +224,10 @@ export function OperationalCharts({ filters, energyUnit, onEnergyUnitToggle }: O
             </span>
             <button
               type="button"
-              onClick={() => onEnergyUnitToggle(energyUnit === 'kWh' ? 'MWh' : 'kWh')}
+              onClick={() => onEnergyUnitToggle(energyUnit === "kWh" ? "MWh" : "kWh")}
               className="rounded-lg bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:bg-muted/80 transition-colors"
             >
-              Switch to {energyUnit === 'kWh' ? 'MWh' : 'kWh'}
+              Switch to {energyUnit === "kWh" ? "MWh" : "kWh"}
             </button>
           </div>
         </div>
@@ -233,14 +244,14 @@ export function OperationalCharts({ filters, energyUnit, onEnergyUnitToggle }: O
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: 'var(--color-card)',
-                  borderColor: 'var(--color-border)',
-                  borderRadius: '12px',
-                  fontSize: '12px',
+                  backgroundColor: "var(--color-card)",
+                  borderColor: "var(--color-border)",
+                  borderRadius: "12px",
+                  fontSize: "12px",
                 }}
                 formatter={(value: any) => [
                   `${Math.round(Number(value)).toLocaleString()} ${energyUnit}`,
-                  'Energy Consumed',
+                  "Energy Consumed",
                 ]}
               />
               <Bar dataKey="energyVal" fill="#f59e0b" radius={[4, 4, 0, 0]} />

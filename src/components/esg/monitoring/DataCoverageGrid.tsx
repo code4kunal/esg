@@ -1,12 +1,12 @@
-import React from 'react';
-import { Grid, Info } from 'lucide-react';
+import React from "react";
+import { Grid, Info } from "lucide-react";
 import {
   getCoverageGridData,
   FilterState,
   ALL_MONTHS,
   isMonthInFilterRange,
-} from '@/lib/esg-site-monitoring-adapter';
-import { cn } from '@/lib/utils';
+} from "@/lib/esg-site-monitoring-adapter";
+import { cn } from "@/lib/utils";
 
 interface DataCoverageGridProps {
   filters: FilterState;
@@ -20,9 +20,12 @@ export function DataCoverageGrid({ filters }: DataCoverageGridProps) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/50 pb-3">
         <div>
-          <h3 className="text-[16px] font-bold text-foreground">Data Coverage & Completeness Grid</h3>
+          <h3 className="text-[16px] font-bold text-foreground">
+            Data Coverage & Completeness Grid
+          </h3>
           <p className="text-[12px] text-muted-foreground">
-            Monthly reporting matrix across projects indicating reported, assumed, and projected records
+            Monthly reporting matrix across projects indicating reported, assumed, and projected
+            records
           </p>
         </div>
 
@@ -83,13 +86,13 @@ export function DataCoverageGrid({ filters }: DataCoverageGridProps) {
                   <div
                     key={cell.month}
                     className={cn(
-                      'h-6 flex-1 rounded transition-colors',
-                      cell.status === 'reported' && 'bg-emerald-500/80 hover:bg-emerald-500',
-                      cell.status === 'assumed' && 'bg-amber-500/80 hover:bg-amber-500',
-                      cell.status === 'extrapolated' &&
-                        'bg-blue-500/80 border border-dashed border-blue-300 hover:bg-blue-500',
-                      cell.status === 'missing' && 'bg-muted border border-border/60',
-                      cell.status === 'no_mis' && 'bg-muted/30 border border-border/30 opacity-40'
+                      "h-6 flex-1 rounded transition-colors",
+                      cell.status === "reported" && "bg-emerald-500/80 hover:bg-emerald-500",
+                      cell.status === "assumed" && "bg-amber-500/80 hover:bg-amber-500",
+                      cell.status === "extrapolated" &&
+                        "bg-blue-500/80 border border-dashed border-blue-300 hover:bg-blue-500",
+                      cell.status === "missing" && "bg-muted border border-border/60",
+                      cell.status === "no_mis" && "bg-muted/30 border border-border/30 opacity-40",
                     )}
                     title={`${row.project.name} (${cell.month}): ${cell.status}`}
                   />
@@ -98,7 +101,7 @@ export function DataCoverageGrid({ filters }: DataCoverageGridProps) {
 
               {/* Latest Reported Month */}
               <div className="w-28 text-right shrink-0 text-[11px] font-mono font-semibold text-muted-foreground">
-                {row.latestReportedMonth || 'No MIS'}
+                {row.latestReportedMonth || "No MIS"}
               </div>
             </div>
           ))}

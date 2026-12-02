@@ -1,0 +1,446 @@
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import {
+  BRANCHES,
+  COMPLIANCE_TYPES,
+  TEAM_ROLES,
+  type Branch,
+  type ComplianceType,
+  type ItemDraft,
+  type ItemScope,
+  type RequiredFrom,
+  type SitesState,
+  type TeamRole,
+} from "@/lib/esg-sites";
+import { useEsg } from "../primitives";
+
+export type ItemEdit = ItemDraft & { id?: string; active?: boolean };
+
+/** A new compliance: applies to every active site type until the admin narrows it. */
+export function blankCompliance(state: SitesState, subcategoryId = ""): ItemEdit {
+  return {
+    subcategoryId,
+    name: "",
+    authority: "",
+    scope: "site",
+    siteTypeIds: state.siteTypes.filter((t) => t.active).map((t) => t.id),
+    requiredFrom: "onboarding",
+    hasExpiry: true,
+    validityMonths: 12,
+    leadDays: 90,
+    ownerRole: "site_manager",
+    docRequired: true,
+    mandatory: true,
+    active: true,
+    branch: null,
+    complianceType: "permit",
+  };
+}
+
+function Section({
+  n,
+  title,
+  hint,
+  children,
+}: {
+  n: number;
+  title: string;
+  hint: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <fieldset className="space-y-3 rounded-xl border border-border/60 p-4">
+      <legend className="px-1">
+        <span className="text-[13px] font-semibold">
+          {n}. {title}
+        </span>
+      </legend>
+      <p className="-mt-1 text-[11.5px] text-muted-foreground">{hint}</p>
+      {children}
+    </fieldset>
+  );
+}
+
+function Toggle({
+  checked,
+  onChange,
+  label,
+  hint,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  hint: string;
+}) {
+  return (
+    <label className="flex items-start gap-3 text-[12.5px]">
+      <Switch checked={checked} onCheckedChange={onChange} className="mt-0.5" />
+      <span>
+        <span className="font-medium">{label}</span>
+        <span className="block text-[11.5px] text-muted-foreground">{hint}</span>
+      </span>
+    </label>
+  );
+}
+
+/** Add / edit one compliance, in four plain-language steps. */
+export function ComplianceDialog({
+  value,
+  onChange,
+  onClose,
+}: {
+  value: ItemEdit | null;
+  onChange: (v: ItemEdit) => void;
+  onClose: () => void;
+}) {
+  const { sites } = useEsg();
+  const { state } = sites;
+  const v = value;
+
+  const categoryId = state.subcategories.find((s) => s.id === v?.subcategoryId)?.categoryId ?? "";
+  const subsOf = (catId: string) =>
+    state.subcategories
+      .filter((s) => s.categoryId === catId && s.active)
+      .sort((a, b) => a.order - b.order);
+
+  const valid =
+    !!v &&
+    v.subcategoryId !== "" &&
+    v.name.trim() !== "" &&
+    v.authority.trim() !== "" &&
+    (v.scope === "company" || v.siteTypeIds.length > 0) &&
+    (!v.hasExpiry || ((v.validityMonths ?? 0) > 0 && v.leadDays >= 0));
+
+  const save = async () => {
+    if (!v || !valid) return;
+    try {
+      const { pushed } = await sites.saveItem({
+        ...v,
+        name: v.name.trim(),
+        authority: v.authority.trim(),
+      });
+      toast.success(v.id ? "Compliance updated" : "Compliance added", {
+        description: pushed
+          ? `Added to ${pushed} existing ${pushed === 1 ? "checklist" : "checklists"} as missing.`
+          : undefined,
+      });
+      onClose();
+    } catch {
+      /* the hook already showed the error; keep the form open */
+    }
+  };
+
+  return (
+    <Dialog open={!!v} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[600px]">
+        <DialogHeader>
+          <DialogTitle>{v?.id ? "Edit compliance" : "Add compliance"}</DialogTitle>
+          <DialogDescription>
+            A permit, licence or filing the company or its sites must hold. Every matching site gets
+            it on its checklist.
+          </DialogDescription>
+        </DialogHeader>
+
+        {v && (
+          <div className="space-y-4">
+            <Section n={1} title="What it is" hint="Where it sits in the list, and who issues it.">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label className="text-[12px]">Category</Label>
+                  <Select
+                    value={categoryId || undefined}
+                    onValueChange={(c) => onChange({ ...v, subcategoryId: subsOf(c)[0]?.id ?? "" })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Choose category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[...state.categories]
+                        .filter((c) => c.active)
+                        .sort((a, b) => a.order - b.order)
+                        .map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[12px]">Sub-category</Label>
+                  <Select
+                    value={v.subcategoryId || undefined}
+                    onValueChange={(x) => onChange({ ...v, subcategoryId: x })}
+                    disabled={!categoryId}
+                  >
+                    <SelectTrigger>
+                      <SelectValue
+                        placeholder={categoryId ? "Choose sub-category" : "Choose category first"}
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {subsOf(categoryId).map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="ci-type" className="text-[12px]">
+                    Type
+                  </Label>
+                  <select
+                    id="ci-type"
+                    value={v.complianceType ?? "permit"}
+                    onChange={(e) =>
+                      onChange({ ...v, complianceType: e.target.value as ComplianceType })
+                    }
+                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-[13px]"
+                  >
+                    {COMPLIANCE_TYPES.map((t) => (
+                      <option key={t.key} value={t.key}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="ci-branch" className="text-[12px]">
+                    Branch
+                  </Label>
+                  <select
+                    id="ci-branch"
+                    value={v.branch ?? ""}
+                    onChange={(e) =>
+                      onChange({ ...v, branch: (e.target.value || null) as Branch | null })
+                    }
+                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-[13px]"
+                  >
+                    <option value="">
+                      Same as category (
+                      {BRANCHES.find(
+                        (b) =>
+                          b.key ===
+                          (state.categories.find((c) => c.id === categoryId)?.branch ?? "general"),
+                      )?.label ?? "General"}
+                      )
+                    </option>
+                    {BRANCHES.map((b) => (
+                      <option key={b.key} value={b.key}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <Label htmlFor="ci-name" className="text-[12px]">
+                    Name
+                  </Label>
+                  <Input
+                    id="ci-name"
+                    value={v.name}
+                    onChange={(e) => onChange({ ...v, name: e.target.value })}
+                    placeholder="e.g. Consent to Operate (CTO)"
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <Label htmlFor="ci-auth" className="text-[12px]">
+                    Issued by
+                  </Label>
+                  <Input
+                    id="ci-auth"
+                    value={v.authority}
+                    onChange={(e) => onChange({ ...v, authority: e.target.value })}
+                    placeholder="e.g. State Pollution Control Board"
+                  />
+                </div>
+              </div>
+            </Section>
+
+            <Section
+              n={2}
+              title="Who holds it"
+              hint="Held once by the company (e.g. ROC filing), or by each site (e.g. Fire NOC)."
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label className="text-[12px]">Held by</Label>
+                  <Select
+                    value={v.scope}
+                    onValueChange={(x) => onChange({ ...v, scope: x as ItemScope })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="site">Each site</SelectItem>
+                      <SelectItem value="company">The company (once per company)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[12px]">Responsible person (default)</Label>
+                  <Select
+                    value={v.ownerRole}
+                    onValueChange={(x) => onChange({ ...v, ownerRole: x as TeamRole })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TEAM_ROLES.map((r) => (
+                        <SelectItem key={r.key} value={r.key}>
+                          {r.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {v.scope === "site" && (
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <span className="text-[12px] font-medium">Which sites need it</span>
+                    <div className="flex flex-wrap gap-4">
+                      {state.siteTypes
+                        .filter((t) => t.active)
+                        .map((t) => (
+                          <label key={t.id} className="flex items-center gap-2 text-[12.5px]">
+                            <Checkbox
+                              checked={v.siteTypeIds.includes(t.id)}
+                              onCheckedChange={(c) =>
+                                onChange({
+                                  ...v,
+                                  siteTypeIds: c
+                                    ? [...v.siteTypeIds, t.id]
+                                    : v.siteTypeIds.filter((x) => x !== t.id),
+                                })
+                              }
+                            />
+                            {t.label} sites
+                          </label>
+                        ))}
+                    </div>
+                    {v.siteTypeIds.length === 0 && (
+                      <p className="text-[11.5px] text-destructive">Pick at least one.</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </Section>
+
+            <Section
+              n={3}
+              title="When it's needed"
+              hint="From day one, or only once the site runs."
+            >
+              {v.scope === "site" && (
+                <div className="space-y-1">
+                  <Label className="text-[12px]">Needed from</Label>
+                  <Select
+                    value={v.requiredFrom}
+                    onValueChange={(x) => onChange({ ...v, requiredFrom: x as RequiredFrom })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="onboarding">
+                        Day one — as soon as the site is added
+                      </SelectItem>
+                      <SelectItem value="cod">
+                        Go-live (COD) — shows as Upcoming during construction
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              <Toggle
+                checked={v.hasExpiry}
+                onChange={(c) => onChange({ ...v, hasExpiry: c })}
+                label="Expires and must be renewed"
+                hint="Off for one-time papers like a Certificate of Incorporation."
+              />
+              {v.hasExpiry && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="ci-val" className="text-[12px]">
+                      Valid for (months)
+                    </Label>
+                    <Input
+                      id="ci-val"
+                      type="number"
+                      min={1}
+                      value={v.validityMonths ?? ""}
+                      onChange={(e) =>
+                        onChange({
+                          ...v,
+                          validityMonths: e.target.value ? Number(e.target.value) : undefined,
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="ci-lead" className="text-[12px]">
+                      Remind before expiry (days)
+                    </Label>
+                    <Input
+                      id="ci-lead"
+                      type="number"
+                      min={0}
+                      value={v.leadDays}
+                      onChange={(e) => onChange({ ...v, leadDays: Number(e.target.value) || 0 })}
+                    />
+                  </div>
+                </div>
+              )}
+            </Section>
+
+            <Section n={4} title="Rules" hint="How strictly it is checked.">
+              <Toggle
+                checked={v.docRequired}
+                onChange={(c) => onChange({ ...v, docRequired: c })}
+                label="Proof document required"
+                hint="A file must be uploaded and verified before it counts as done."
+              />
+              <Toggle
+                checked={v.mandatory}
+                onChange={(c) => onChange({ ...v, mandatory: c })}
+                label="Mandatory"
+                hint="Counts toward the site's compliance score. Turn off for nice-to-haves (e.g. ISO 9001)."
+              />
+            </Section>
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={!valid} onClick={save}>
+            {v?.id ? "Save changes" : "Add compliance"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

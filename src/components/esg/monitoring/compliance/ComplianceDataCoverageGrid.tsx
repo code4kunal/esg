@@ -1,14 +1,20 @@
-import React from 'react';
-import { cn } from '@/lib/utils';
-import { ESG_GROUP, recordState, TYPE_MASTER, type ComplianceRecord } from '@/lib/esg-data';
-import { getFilteredComplianceRecords, type ComplianceFilterState } from '@/lib/esg-compliance-adapter';
+import React from "react";
+import { cn } from "@/lib/utils";
+import { ESG_GROUP, recordState, TYPE_MASTER, type ComplianceRecord } from "@/lib/esg-data";
+import {
+  getFilteredComplianceRecords,
+  type ComplianceFilterState,
+} from "@/lib/esg-compliance-adapter";
 
 interface ComplianceDataCoverageGridProps {
   allRecords: ComplianceRecord[];
   filters: ComplianceFilterState;
 }
 
-export function ComplianceDataCoverageGrid({ allRecords, filters }: ComplianceDataCoverageGridProps) {
+export function ComplianceDataCoverageGrid({
+  allRecords,
+  filters,
+}: ComplianceDataCoverageGridProps) {
   const records = getFilteredComplianceRecords(allRecords, filters);
 
   // Take main statutory type keys
@@ -18,9 +24,12 @@ export function ComplianceDataCoverageGrid({ allRecords, filters }: ComplianceDa
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/50 pb-3">
         <div>
-          <h3 className="text-[16px] font-bold text-foreground">Statutory Permits & Compliance Grid Matrix</h3>
+          <h3 className="text-[16px] font-bold text-foreground">
+            Statutory Permits & Compliance Grid Matrix
+          </h3>
           <p className="text-[12px] text-muted-foreground">
-            Project SPVs vs Statutory Item Types matrix indicating compliance health and expiry status
+            Project SPVs vs Statutory Item Types matrix indicating compliance health and expiry
+            status
           </p>
         </div>
 
@@ -53,7 +62,7 @@ export function ComplianceDataCoverageGrid({ allRecords, filters }: ComplianceDa
             <div className="flex flex-1 items-center gap-2">
               {mainTypes.map((t) => (
                 <div key={t.key} className="flex-1 text-center truncate" title={t.label}>
-                  {t.label.split(' ')[0]}
+                  {t.label.split(" ")[0]}
                 </div>
               ))}
             </div>
@@ -70,7 +79,8 @@ export function ComplianceDataCoverageGrid({ allRecords, filters }: ComplianceDa
                 <div className="w-56 shrink-0 font-semibold text-foreground truncate">
                   {entity.name}
                   <span className="block text-[10.5px] font-normal text-muted-foreground">
-                    {entity.short} · {entity.depots.length} depot{entity.depots.length === 1 ? '' : 's'}
+                    {entity.short} · {entity.depots.length} depot
+                    {entity.depots.length === 1 ? "" : "s"}
                   </span>
                 </div>
 
@@ -80,19 +90,19 @@ export function ComplianceDataCoverageGrid({ allRecords, filters }: ComplianceDa
                     const matched = entityRecords.find((r) => r.typeKey === t.key);
                     const st = matched ? recordState(matched) : null;
 
-                    let bgClass = 'bg-muted/40 border border-border/40';
-                    let label = 'N/A';
+                    let bgClass = "bg-muted/40 border border-border/40";
+                    let label = "N/A";
 
                     if (matched && st) {
-                      if (st === 'overdue') {
-                        bgClass = 'bg-destructive/80 text-white font-bold';
-                        label = 'Overdue';
-                      } else if (st === 'expiring') {
-                        bgClass = 'bg-amber-500/80 text-white font-bold';
-                        label = 'Expiring';
+                      if (st === "overdue") {
+                        bgClass = "bg-destructive/80 text-white font-bold";
+                        label = "Overdue";
+                      } else if (st === "expiring") {
+                        bgClass = "bg-amber-500/80 text-white font-bold";
+                        label = "Expiring";
                       } else {
-                        bgClass = 'bg-emerald-500/80 text-white font-bold';
-                        label = 'Valid';
+                        bgClass = "bg-emerald-500/80 text-white font-bold";
+                        label = "Valid";
                       }
                     }
 
@@ -100,7 +110,7 @@ export function ComplianceDataCoverageGrid({ allRecords, filters }: ComplianceDa
                       <div
                         key={t.key}
                         className={cn(
-                          'h-7 flex-1 rounded-lg flex items-center justify-center text-[10.5px] transition-colors',
+                          "h-7 flex-1 rounded-lg flex items-center justify-center text-[10.5px] transition-colors",
                           bgClass,
                         )}
                         title={`${entity.short} (${t.label}): ${label}`}
@@ -115,19 +125,19 @@ export function ComplianceDataCoverageGrid({ allRecords, filters }: ComplianceDa
                 <div className="w-24 text-right shrink-0">
                   <span
                     className={cn(
-                      'inline-flex items-center rounded-md px-2 py-0.5 text-[10.5px] font-semibold',
-                      entityRecords.some((r) => recordState(r) === 'overdue')
-                        ? 'bg-destructive/12 text-destructive'
-                        : entityRecords.some((r) => recordState(r) === 'expiring')
-                        ? 'bg-amber-500/12 text-amber-600 dark:text-amber-400'
-                        : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400',
+                      "inline-flex items-center rounded-md px-2 py-0.5 text-[10.5px] font-semibold",
+                      entityRecords.some((r) => recordState(r) === "overdue")
+                        ? "bg-destructive/12 text-destructive"
+                        : entityRecords.some((r) => recordState(r) === "expiring")
+                          ? "bg-amber-500/12 text-amber-600 dark:text-amber-400"
+                          : "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
                     )}
                   >
-                    {entityRecords.some((r) => recordState(r) === 'overdue')
-                      ? 'Overdue'
-                      : entityRecords.some((r) => recordState(r) === 'expiring')
-                      ? 'Action Due'
-                      : 'Healthy'}
+                    {entityRecords.some((r) => recordState(r) === "overdue")
+                      ? "Overdue"
+                      : entityRecords.some((r) => recordState(r) === "expiring")
+                        ? "Action Due"
+                        : "Healthy"}
                   </span>
                 </div>
               </div>

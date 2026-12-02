@@ -49,6 +49,79 @@ SCHEMA_SQL_PATH = (
 )
 assert SCHEMA_SQL_PATH.is_file(), f"expected SCHEMA.sql at {SCHEMA_SQL_PATH}"
 
+# Migration 0002 (permissions, masters, site onboarding) — applied after SCHEMA.sql,
+# exactly as alembic 0002_sites does.
+SCHEMA_0002_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0002_sites.sql")
+assert SCHEMA_0002_SQL_PATH.is_file(), f"expected {SCHEMA_0002_SQL_PATH}"
+# Migration 0003 (monthly data entry per ESG site).
+SCHEMA_0003_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0003_site_monthly.sql")
+assert SCHEMA_0003_SQL_PATH.is_file(), f"expected {SCHEMA_0003_SQL_PATH}"
+# Migration 0004 (alerts & escalation settings).
+SCHEMA_0004_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0004_alert_settings.sql")
+assert SCHEMA_0004_SQL_PATH.is_file(), f"expected {SCHEMA_0004_SQL_PATH}"
+# Migration 0005 (approve monthly data).
+SCHEMA_0005_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0005_monthly_approval.sql")
+assert SCHEMA_0005_SQL_PATH.is_file(), f"expected {SCHEMA_0005_SQL_PATH}"
+# Migration 0006 (E&S lifecycle per site).
+SCHEMA_0006_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0006_site_lifecycle.sql")
+assert SCHEMA_0006_SQL_PATH.is_file(), f"expected {SCHEMA_0006_SQL_PATH}"
+# Migration 0007 (ESAP / ESMP action items).
+SCHEMA_0007_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0007_site_actions.sql")
+assert SCHEMA_0007_SQL_PATH.is_file(), f"expected {SCHEMA_0007_SQL_PATH}"
+# Migration 0008 (files on lifecycle steps and actions).
+SCHEMA_0008_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0008_attachments.sql")
+assert SCHEMA_0008_SQL_PATH.is_file(), f"expected {SCHEMA_0008_SQL_PATH}"
+# Migration 0009 (findings & risk register).
+SCHEMA_0009_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0009_site_findings.sql")
+assert SCHEMA_0009_SQL_PATH.is_file(), f"expected {SCHEMA_0009_SQL_PATH}"
+# Migration 0010 (monitoring: inspections, data book, registers).
+SCHEMA_0010_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0010_site_monitoring.sql")
+assert SCHEMA_0010_SQL_PATH.is_file(), f"expected {SCHEMA_0010_SQL_PATH}"
+# Migration 0011 (data book import & project details).
+SCHEMA_0011_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0011_monitoring_import.sql")
+assert SCHEMA_0011_SQL_PATH.is_file(), f"expected {SCHEMA_0011_SQL_PATH}"
+# Migration 0012 (compliance branches & types).
+SCHEMA_0012_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0012_compliance_branches.sql")
+assert SCHEMA_0012_SQL_PATH.is_file(), f"expected {SCHEMA_0012_SQL_PATH}"
+# Migration 0013 (ESG Data Portal).
+SCHEMA_0013_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0013_data_portal.sql")
+assert SCHEMA_0013_SQL_PATH.is_file(), f"expected {SCHEMA_0013_SQL_PATH}"
+# Migration 0014 (monitoring & data portal parity with the earlier module).
+SCHEMA_0014_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0014_monitoring_parity.sql")
+assert SCHEMA_0014_SQL_PATH.is_file(), f"expected {SCHEMA_0014_SQL_PATH}"
+# Migration 0015 (training and biannual monitoring per branch).
+SCHEMA_0015_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0015_training_biannual.sql")
+assert SCHEMA_0015_SQL_PATH.is_file(), f"expected {SCHEMA_0015_SQL_PATH}"
+# Migration 0016 (compliance checklists per branch — seeded switched off).
+SCHEMA_0016_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0016_compliance_checklists.sql")
+assert SCHEMA_0016_SQL_PATH.is_file(), f"expected {SCHEMA_0016_SQL_PATH}"
+# Migration 0017 (import log for the site meta data).
+SCHEMA_0017_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0017_import_log.sql")
+assert SCHEMA_0017_SQL_PATH.is_file(), f"expected {SCHEMA_0017_SQL_PATH}"
+# Migration 0018 (AMR / BRSR reports).
+SCHEMA_0018_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0018_reports.sql")
+assert SCHEMA_0018_SQL_PATH.is_file(), f"expected {SCHEMA_0018_SQL_PATH}"
+# Migration 0019 (investors and their sites).
+SCHEMA_0019_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0019_investors.sql")
+assert SCHEMA_0019_SQL_PATH.is_file(), f"expected {SCHEMA_0019_SQL_PATH}"
+# Migration 0020 (inspection checklist master + site-wise changes).
+SCHEMA_0020_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0020_inspection_checklist.sql")
+assert SCHEMA_0020_SQL_PATH.is_file(), f"expected {SCHEMA_0020_SQL_PATH}"
+
+# Reference rows seeded by the migration itself (permission keys, the Admin role,
+# Greenfield/Brownfield). Kept across tests instead of truncated, so every test
+# sees what a freshly migrated database has. Tests must not mutate these rows.
+SEEDED_REFERENCE_TABLES = (
+    "access_permissions",
+    "access_roles",
+    "access_role_permissions",
+    "site_types",
+    "esg_monitoring_factors",
+    "esg_monitoring_settings",
+    # seeded by 0020; tests that change it put it back
+    "esg_inspection_items",
+)
+
 # ASSUMPTION: these are the env var names app/core/config.py (Phase 3, doesn't
 # exist yet) will read via pydantic-settings. Grounded in SPEC.md §4/§12 naming
 # conventions but not spelled out verbatim anywhere in SPEC.md.
@@ -105,9 +178,27 @@ def s3_container():
 def apply_schema(db_url: str, s3_container: LocalStackContainer):
     """Apply SCHEMA.sql once per test session, create the test bucket, and
     export the env vars the app config layer reads."""
-    sql = SCHEMA_SQL_PATH.read_text()
     with psycopg.connect(db_url, autocommit=True) as conn, conn.cursor() as cur:
-        cur.execute(sql)
+        cur.execute(SCHEMA_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0002_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0003_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0004_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0005_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0006_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0007_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0008_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0009_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0010_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0011_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0012_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0013_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0014_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0015_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0016_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0017_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0018_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0019_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0020_SQL_PATH.read_text(encoding="utf-8"))
 
     os.environ["DATABASE_URL"] = db_url.replace(
         "postgresql://", "postgresql+asyncpg://"
@@ -115,6 +206,9 @@ def apply_schema(db_url: str, s3_container: LocalStackContainer):
     os.environ["JWT_SECRET_KEY"] = JWT_SECRET_KEY
     os.environ["JWT_ALGORITHM"] = JWT_ALGORITHM
     os.environ["EA_PLATFORM_BASE_URL"] = EA_PLATFORM_BASE_URL
+    # Env vars beat backend/.env in pydantic-settings: pin the shipped default so
+    # a developer's local .env (auto-provision on) can't change test results.
+    os.environ["ESG_AUTO_PROVISION_ADMIN"] = "false"
 
     s3_endpoint = s3_container.get_url()
     os.environ["S3_ENDPOINT_URL"] = s3_endpoint
@@ -162,7 +256,9 @@ def truncate_between_tests(apply_schema, db_url: str):
     with psycopg.connect(db_url, autocommit=False) as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT string_agg(quote_ident(tablename), ', ') "
-            "FROM pg_tables WHERE schemaname = 'public'"
+            "FROM pg_tables WHERE schemaname = 'public' "
+            "AND NOT (tablename = ANY(%s))",
+            (list(SEEDED_REFERENCE_TABLES),),
         )
         (tables,) = cur.fetchone()
         if tables:

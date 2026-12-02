@@ -1,14 +1,21 @@
-import React, { useState, useMemo } from 'react';
-import { Search, Eye, ArrowUpDown, AlertCircle, Info, ExternalLink, Users } from 'lucide-react';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import React, { useState, useMemo } from "react";
+import { Search, Eye, ArrowUpDown, AlertCircle, Info, ExternalLink, Users } from "lucide-react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import {
   getSocialProjectComparisonRows,
   SocialProjectComparisonRow,
-} from '@/lib/esg-social-monitoring-adapter';
-import { FilterState } from '@/lib/esg-site-monitoring-adapter';
-import { cn } from '@/lib/utils';
+} from "@/lib/esg-social-monitoring-adapter";
+import { FilterState } from "@/lib/esg-site-monitoring-adapter";
+import { cn } from "@/lib/utils";
 
 interface SocialProjectComparisonTableProps {
   filters: FilterState;
@@ -19,8 +26,8 @@ export function SocialProjectComparisonTable({
   filters,
   onSelectProjectDetails,
 }: SocialProjectComparisonTableProps) {
-  const [search, setSearch] = useState('');
-  const [sortField, setSortField] = useState<keyof SocialProjectComparisonRow>('name');
+  const [search, setSearch] = useState("");
+  const [sortField, setSortField] = useState<keyof SocialProjectComparisonRow>("name");
   const [sortAsc, setSortAsc] = useState(true);
 
   const rows = getSocialProjectComparisonRows(filters);
@@ -40,7 +47,7 @@ export function SocialProjectComparisonTable({
       .sort((a: any, b: any) => {
         const valA = a[sortField] ?? -Infinity;
         const valB = b[sortField] ?? -Infinity;
-        if (typeof valA === 'string' && typeof valB === 'string') {
+        if (typeof valA === "string" && typeof valB === "string") {
           return sortAsc ? valA.localeCompare(valB) : valB.localeCompare(valA);
         }
         return sortAsc ? valA - valB : valB - valA;
@@ -62,9 +69,12 @@ export function SocialProjectComparisonTable({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/50 pb-3">
         <div>
-          <h3 className="text-[16px] font-bold text-foreground">Project Social Performance Comparison</h3>
+          <h3 className="text-[16px] font-bold text-foreground">
+            Project Social Performance Comparison
+          </h3>
           <p className="text-[12px] text-muted-foreground">
-            Side-by-side social metadata, passenger ridership, workforce deployment, and safety scores
+            Side-by-side social metadata, passenger ridership, workforce deployment, and safety
+            scores
           </p>
         </div>
 
@@ -83,7 +93,8 @@ export function SocialProjectComparisonTable({
         <div className="flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-2.5 text-[12px] text-amber-700 dark:text-amber-300">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>
-            <strong>Note:</strong> Active project reporting windows vary per municipal contract start date. Range details are shown under "Reporting Window".
+            <strong>Note:</strong> Active project reporting windows vary per municipal contract
+            start date. Range details are shown under "Reporting Window".
           </span>
         </div>
       )}
@@ -95,7 +106,7 @@ export function SocialProjectComparisonTable({
               <TableRow className="border-b border-border/60 bg-muted/30 text-[11px] uppercase tracking-wider text-muted-foreground">
                 <TableHead
                   className="px-5 py-3.5 font-semibold cursor-pointer hover:text-foreground"
-                  onClick={() => toggleSort('name')}
+                  onClick={() => toggleSort("name")}
                 >
                   <div className="flex items-center gap-1">
                     Project / Client <ArrowUpDown className="h-3 w-3" />
@@ -104,7 +115,7 @@ export function SocialProjectComparisonTable({
                 <TableHead className="px-4 py-3.5 font-semibold">Classification</TableHead>
                 <TableHead
                   className="px-4 py-3.5 font-semibold cursor-pointer hover:text-foreground text-right"
-                  onClick={() => toggleSort('activeVehicles')}
+                  onClick={() => toggleSort("activeVehicles")}
                 >
                   <div className="flex items-center justify-end gap-1">
                     Fleet Size <ArrowUpDown className="h-3 w-3" />
@@ -112,7 +123,7 @@ export function SocialProjectComparisonTable({
                 </TableHead>
                 <TableHead
                   className="px-4 py-3.5 font-semibold cursor-pointer hover:text-foreground text-right text-emerald-600 dark:text-emerald-400"
-                  onClick={() => toggleSort('totalPassengers')}
+                  onClick={() => toggleSort("totalPassengers")}
                 >
                   <div className="flex items-center justify-end gap-1">
                     Passengers Carried <ArrowUpDown className="h-3 w-3" />
@@ -120,7 +131,7 @@ export function SocialProjectComparisonTable({
                 </TableHead>
                 <TableHead
                   className="px-4 py-3.5 font-semibold cursor-pointer hover:text-foreground text-right"
-                  onClick={() => toggleSort('totalDrivers')}
+                  onClick={() => toggleSort("totalDrivers")}
                 >
                   <div className="flex items-center justify-end gap-1">
                     Drivers & Crew <ArrowUpDown className="h-3 w-3" />
@@ -128,7 +139,7 @@ export function SocialProjectComparisonTable({
                 </TableHead>
                 <TableHead
                   className="px-4 py-3.5 font-semibold cursor-pointer hover:text-foreground text-right"
-                  onClick={() => toggleSort('driverHours')}
+                  onClick={() => toggleSort("driverHours")}
                 >
                   <div className="flex items-center justify-end gap-1">
                     Safety Hours <ArrowUpDown className="h-3 w-3" />
@@ -136,7 +147,7 @@ export function SocialProjectComparisonTable({
                 </TableHead>
                 <TableHead
                   className="px-4 py-3.5 font-semibold cursor-pointer hover:text-foreground text-center"
-                  onClick={() => toggleSort('grievancesLogged')}
+                  onClick={() => toggleSort("grievancesLogged")}
                 >
                   <div className="flex items-center justify-center gap-1">
                     Grievances <ArrowUpDown className="h-3 w-3" />
@@ -144,7 +155,7 @@ export function SocialProjectComparisonTable({
                 </TableHead>
                 <TableHead
                   className="px-4 py-3.5 font-semibold cursor-pointer hover:text-foreground text-center"
-                  onClick={() => toggleSort('safetyScore')}
+                  onClick={() => toggleSort("safetyScore")}
                 >
                   <div className="flex items-center justify-center gap-1">
                     Safety Score <ArrowUpDown className="h-3 w-3" />
@@ -174,10 +185,10 @@ export function SocialProjectComparisonTable({
                     <div className="flex items-center gap-1.5">
                       <span
                         className={cn(
-                          'rounded px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider',
-                          r.vehicleType === 'E-Bus'
-                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                            : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                          "rounded px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider",
+                          r.vehicleType === "E-Bus"
+                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                            : "bg-blue-500/10 text-blue-600 dark:text-blue-400",
                         )}
                       >
                         {r.vehicleType}
@@ -202,7 +213,7 @@ export function SocialProjectComparisonTable({
                       ? r.totalPassengers > 1000000
                         ? `${(r.totalPassengers / 1000000).toFixed(2)}M`
                         : r.totalPassengers.toLocaleString()
-                      : 'N/A (Freight)'}
+                      : "N/A (Freight)"}
                   </TableCell>
 
                   {/* Drivers & Crew */}
@@ -220,9 +231,13 @@ export function SocialProjectComparisonTable({
 
                   {/* Grievances */}
                   <TableCell className="px-4 py-3.5 text-center text-[11.5px]">
-                    <span className="font-bold text-foreground">{r.grievancesResolved}/{r.grievancesLogged}</span>
+                    <span className="font-bold text-foreground">
+                      {r.grievancesResolved}/{r.grievancesLogged}
+                    </span>
                     <span className="text-[10px] text-emerald-600 dark:text-emerald-400 block font-semibold">
-                      {r.grievancesLogged > 0 ? `${Math.round((r.grievancesResolved / r.grievancesLogged) * 100)}% SLA` : '100% SLA'}
+                      {r.grievancesLogged > 0
+                        ? `${Math.round((r.grievancesResolved / r.grievancesLogged) * 100)}% SLA`
+                        : "100% SLA"}
                     </span>
                   </TableCell>
 
@@ -234,7 +249,10 @@ export function SocialProjectComparisonTable({
                   </TableCell>
 
                   {/* Actions */}
-                  <TableCell className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                  <TableCell
+                    className="px-5 py-3.5 text-right"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <Button
                       size="sm"
                       variant="outline"

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -375,3 +375,98 @@ async def return_indicator_value(
         extra_set=", return_reason = :reason",
         extra_params={"reason": body.reason},
     )
+
+
+@router.get("")
+async def list_indicator_values(
+    session: Annotated[AsyncSession, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_roles())],
+    project_id: Annotated[uuid.UUID | None, Query()] = None,
+    site_id: Annotated[uuid.UUID | None, Query()] = None,
+    period: Annotated[str | None, Query()] = None,
+    status: Annotated[str | None, Query()] = None,
+):
+    check_entity_scope(principal, project_id)
+    if project_id is None and principal.entity_scope is not None:
+        project_id = principal.entity_scope
+
+    query = (
+        f"SELECT {_IV_COLUMNS} FROM indicator_values "
+        "WHERE deleted_at IS NULL"
+    )
+    params: dict = {}
+    if project_id is not None:
+        query += " AND project_id = :project_id"
+        params["project_id"] = project_id
+    if site_id is not None:
+        query += " AND site_id = :site_id"
+        params["site_id"] = site_id
+    if period is not None:
+        query += " AND period = :period"
+        params["period"] = period
+    if status is not None:
+        query += " AND status = :status"
+        params["status"] = status
+    query += " ORDER BY period DESC, created_at DESC"
+
+    rows = (await session.execute(text(query), params)).mappings().all()
+    if not rows:
+        return []
+
+    iv_ids = [r["id"] for r in rows]
+    entries_query = (
+        "SELECT indicator_value_id, indicator_id, actual "
+        "FROM indicator_value_entries "
+        "WHERE indicator_value_id = ANY(:iv_ids)"
+    )
+    entries_rows = (await session.execute(text(entries_query), {"iv_ids": iv_ids})).mappings().all()
+    entries_by_iv: dict[uuid.UUID, dict] = {}
+    for er in entries_rows:
+        entries_by_iv.setdefault(er["indicator_value_id"], {})[str(er["indicator_id"])] = (
+            float(er["actual"]) if er["actual"] is not None else None
+        )
+
+    result = []
+    for r in rows:
+        d = dict(r)
+        d["values"] = entries_by_iv.get(r["id"], {})
+        result.append(d)
+    return result
+
+
+@router.get("/{iv_id}")
+async def get_indicator_value(
+    iv_id: uuid.UUID,
+    session: Annotated[AsyncSession, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_roles())],
+):
+    row = (
+        (
+            await session.execute(
+                text(f"SELECT {_IV_COLUMNS} FROM indicator_values WHERE id = :id AND deleted_at IS NULL"),
+                {"id": iv_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "indicator value not found")
+    check_entity_scope(principal, row["project_id"])
+
+    entries_rows = (
+        (
+            await session.execute(
+                text("SELECT indicator_id, actual FROM indicator_value_entries WHERE indicator_value_id = :iv_id"),
+                {"iv_id": iv_id},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    d = dict(row)
+    d["values"] = {
+        str(er["indicator_id"]): float(er["actual"]) if er["actual"] is not None else None
+        for er in entries_rows
+    }
+    return d

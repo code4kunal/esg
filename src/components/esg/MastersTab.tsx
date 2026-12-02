@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
-import { BookMarked, CircleHelp, Settings2, Timer, UserCog } from "lucide-react";
+import { BookMarked, CircleHelp, Settings2, UserCog } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { GLOSSARY, TYPE_MASTER } from "@/lib/esg-data";
+import { GLOSSARY } from "@/lib/esg-data";
 import { ROLES, type Role } from "@/lib/esg-policy";
 import { A, PanelCard, EmptyState, useEsg } from "./primitives";
 import { Segmented } from "./Segmented";
 import { GhgMastersPanel } from "./GhgMastersPanel";
+import { ComplianceLibraryPanel, SiteTypesPanel } from "./sites/ComplianceLibraryPanel";
+import { SHOW_LEGACY_ESG } from "@/lib/esg-modules";
+import { SetupTab } from "./setup/SetupTab";
 
 /**
  * Dev-only role switcher. Presents the permission model that gates policy
@@ -44,9 +46,8 @@ function RoleSwitcher() {
   );
 }
 
-/** Masters: the configurable substrate — type lead-windows, glossary, open scope questions. */
+/** Masters: the configurable substrate — compliance library, site types, GHG factors, glossary. */
 export function MastersTab() {
-  const { masters } = useEsg();
   const [q, setQ] = useState("");
   const terms = useMemo(
     () =>
@@ -56,123 +57,66 @@ export function MastersTab() {
     [q],
   );
 
+  const glossary = (
+    <PanelCard>
+      <div className="border-b border-border/60 px-5 py-3.5">
+        <h3 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+          <BookMarked className="h-4 w-4 text-primary" aria-hidden /> Acronym glossary
+        </h3>
+        <p className="text-[12px] text-muted-foreground">
+          One definition source feeds every dotted-underline popover across the module — defined
+          once, reused everywhere.
+        </p>
+      </div>
+      <div className="border-b border-border/40 px-5 py-3">
+        <Input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search terms…"
+          className="h-9 bg-muted/40 text-[12.5px]"
+          aria-label="Search glossary"
+        />
+      </div>
+      {terms.length === 0 ? (
+        <EmptyState title="No matching terms" />
+      ) : (
+        <div className="max-h-[360px] divide-y divide-border/30 overflow-auto">
+          {terms.map(([k, v]) => (
+            <div key={k} className="flex items-baseline gap-3 px-5 py-2.5">
+              <span className="num w-[74px] shrink-0 text-[12px] font-bold text-primary">{k}</span>
+              <span>
+                <span className="text-[12.5px] font-medium">{v.full}</span>
+                {v.note && (
+                  <span className="block text-[11px] leading-snug text-muted-foreground">
+                    {v.note}
+                  </span>
+                )}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </PanelCard>
+  );
+
+  // New approach (Phase 1 Setup): site types + compliance library run on the ESG
+  // backend. GHG factors and glossary are still the earlier sample screens until
+  // they are rebuilt as Setup masters (plan: Setup steps 5–6).
+  if (!SHOW_LEGACY_ESG) return <SetupTab />;
+
   return (
     <div className="space-y-6">
       <RoleSwitcher />
+      <ComplianceLibraryPanel />
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        <PanelCard>
-          <div className="border-b border-border/60 px-5 py-3.5">
-            <h3 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-              <Timer className="h-4 w-4 text-primary" aria-hidden /> Compliance type master
-            </h3>
-            <p className="text-[12px] text-muted-foreground">
-              Renewal lead windows are per type — a fire <A t="NOC" /> and an <A t="ISO" />{" "}
-              certificate warrant different warning horizons. These windows drive every alert.
-              Renewal-bearing licences carry a 90-day (3-month) floor; edit any window below.
-            </p>
-          </div>
-          <div className="overflow-x-auto">
-            <Table className="min-w-[460px]">
-              <TableHeader>
-                <TableRow className="border-b border-border/60 text-[11px] uppercase tracking-[0.1em] text-muted-foreground hover:bg-transparent">
-                  <TableHead className="px-5 py-2.5 text-left font-medium h-auto text-muted-foreground">Type</TableHead>
-                  <TableHead className="px-3 py-2.5 text-left font-medium h-auto text-muted-foreground">Category</TableHead>
-                  <TableHead className="px-3 py-2.5 text-right font-medium h-auto text-muted-foreground">Lead window</TableHead>
-                  <TableHead className="px-5 py-2.5 text-left font-medium h-auto text-muted-foreground">Default owner</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {TYPE_MASTER.map((t) => {
-                  const days = masters.leadDaysFor(t.key);
-                  const perpetual = t.leadDays === 0;
-                  return (
-                    <TableRow key={t.key} className="border-b border-border/40 last:border-0 hover:bg-muted/15">
-                      <TableCell className="px-5 py-2.5 font-medium text-foreground">
-                        <A t={t.label.split(" ")[0]} />
-                        {t.label.includes(" ") ? ` ${t.label.slice(t.label.indexOf(" ") + 1)}` : ""}
-                      </TableCell>
-                      <TableCell className="px-3 py-2.5">
-                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                          {t.category === "permit" ? "Permit" : "Site"}
-                        </span>
-                      </TableCell>
-                      <TableCell className="px-3 py-2.5 text-right">
-                        {perpetual ? (
-                          <span className="num text-muted-foreground">—</span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 justify-end">
-                            <Input
-                              type="number"
-                              min={0}
-                              defaultValue={days}
-                              onBlur={(e) => {
-                                const v = Number(e.target.value);
-                                if (Number.isFinite(v)) masters.setLeadDays(t.key, v);
-                              }}
-                              className="num h-7 w-16 text-right text-[12px] font-semibold"
-                              aria-label={`${t.label} lead window (days)`}
-                            />
-                            <span className="text-[11px] text-muted-foreground">d</span>
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-5 py-2.5 text-[12px] text-muted-foreground">
-                        {t.ownerRole}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-        </PanelCard>
+        <SiteTypesPanel />
 
         <div className="xl:col-span-2">
           <GhgMastersPanel />
         </div>
 
         <div className="space-y-6">
-          <PanelCard>
-            <div className="border-b border-border/60 px-5 py-3.5">
-              <h3 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-                <BookMarked className="h-4 w-4 text-primary" aria-hidden /> Acronym glossary
-              </h3>
-              <p className="text-[12px] text-muted-foreground">
-                One definition source feeds every dotted-underline popover across the module —
-                defined once, reused everywhere.
-              </p>
-            </div>
-            <div className="border-b border-border/40 px-5 py-3">
-              <Input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search terms…"
-                className="h-9 bg-muted/40 text-[12.5px]"
-                aria-label="Search glossary"
-              />
-            </div>
-            {terms.length === 0 ? (
-              <EmptyState title="No matching terms" />
-            ) : (
-              <div className="max-h-[360px] divide-y divide-border/30 overflow-auto">
-                {terms.map(([k, v]) => (
-                  <div key={k} className="flex items-baseline gap-3 px-5 py-2.5">
-                    <span className="num w-[74px] shrink-0 text-[12px] font-bold text-primary">
-                      {k}
-                    </span>
-                    <span>
-                      <span className="text-[12.5px] font-medium">{v.full}</span>
-                      {v.note && (
-                        <span className="block text-[11px] leading-snug text-muted-foreground">
-                          {v.note}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </PanelCard>
+          {glossary}
 
           <PanelCard>
             <div className="border-b border-border/60 px-5 py-3.5">

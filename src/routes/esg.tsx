@@ -11,6 +11,14 @@ import { ProjectsTab } from "@/components/esg/ProjectsTab";
 import { RecordDrawer } from "@/components/esg/RecordDrawer";
 import { ReportsTab } from "@/components/esg/ReportsTab";
 import { VendorsTab } from "@/components/esg/VendorsTab";
+import { SitesTab } from "@/components/esg/sites/SitesTab";
+import { TasksTab } from "@/components/esg/tasks/TasksTab";
+import { ReviewTab } from "@/components/esg/review/ReviewTab";
+import { LifecycleTab } from "@/components/esg/lifecycle/LifecycleTab";
+import { MonitoringTab } from "@/components/esg/monitoring/MonitoringTab";
+import { DataPortalTab } from "@/components/esg/portal/DataPortalTab";
+import { HomeTab } from "@/components/esg/home/HomeTab";
+import { AmrBrsrReportsTab } from "@/components/esg/reports/AmrBrsrReportsTab";
 import {
   EsgContext,
   type Audience,
@@ -23,9 +31,28 @@ import { useAuditWorkflow } from "@/lib/esg-audit";
 import { useTrainingWorkflow } from "@/lib/esg-training";
 import { useMonitoringWorkflow } from "@/lib/esg-monitoring";
 import { useMastersWorkflow } from "@/lib/esg-masters";
+import { useSitesWorkflow } from "@/lib/esg-sites-api";
 import { personById } from "@/lib/esg-data";
 import { getCurrentUser } from "@/lib/auth";
 import { getRoleFromEmail, ESG_ROLES_CONFIG } from "@/lib/esg-roles";
+import {
+  DEFAULT_ESG_AREA,
+  NEW_ESG_AREAS,
+  SHOW_LEGACY_ESG,
+  isLegacyEsgArea,
+  isNewEsgArea,
+} from "@/lib/esg-modules";
+import { LegacyNotice } from "@/components/esg/LegacyNotice";
+import { EsgFilterBar } from "@/components/esg/EsgFilterBar";
+import { loadFilter, saveFilter, sitesInFilter, type EsgFilter } from "@/lib/esg-filter";
+import { useInvestorList } from "@/lib/esg-investors";
+
+/** A sub that opens one record (a site id, "2026-10:<siteId>"), not a sub-tab. */
+const isRecordLink = (sub: string) =>
+  sub.includes(":") || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sub);
+
+/** Areas that follow the ESG-wide Project / Site / FY filter. */
+const FILTERED_AREAS = new Set(["overview", "monitoring", "portal", "tasks", "review", "reports"]);
 
 type EsgSearch = { area?: string; sub?: string; record?: string };
 
@@ -55,7 +82,7 @@ export const Route = createFileRoute("/esg")({
 
 function EsgPage() {
   const navigate = useNavigate({ from: "/esg" });
-  const { area = "overview", sub, record } = Route.useSearch();
+  const { area = DEFAULT_ESG_AREA, sub, record } = Route.useSearch();
 
   const [scope, setScope] = useState<ScopeSel>(() => {
     try {
@@ -95,16 +122,22 @@ function EsgPage() {
   const esgRole = currentUser ? getRoleFromEmail(currentUser.email) : "esg_team";
   const roleConfig = ESG_ROLES_CONFIG[esgRole] || ESG_ROLES_CONFIG.esg_team;
 
-  // Auto redirect area if not allowed
+  // Auto redirect area if not allowed.
+  // New approach: only the new areas exist; access is permission-based on the
+  // backend (Phase 1: everyone with ESG access is Admin), not guessed from email.
+  // Legacy: the earlier email-based role → tabs mapping.
+  const allowedTabs = SHOW_LEGACY_ESG ? roleConfig.tabs : NEW_ESG_AREAS.map((a) => a.key);
   useEffect(() => {
-    if (roleConfig.tabs.length > 0 && !roleConfig.tabs.includes(area)) {
-      void navigate({ search: { area: roleConfig.tabs[0], sub: undefined } });
+    if (allowedTabs.length > 0 && !allowedTabs.includes(area)) {
+      // Old links into replaced areas ("projects") land on Sites, which replaces them.
+      const fallback = SHOW_LEGACY_ESG ? allowedTabs[0] : DEFAULT_ESG_AREA;
+      void navigate({ search: { area: fallback, sub: undefined } });
     }
-  }, [esgRole, area, roleConfig.tabs, navigate]);
+  }, [esgRole, area, allowedTabs, navigate]);
 
   // Sync context role with user type
   useEffect(() => {
-    if (esgRole === "approver") {
+    if (!SHOW_LEGACY_ESG || esgRole === "approver") {
       setRole("approver");
     } else {
       setRole("maintainer");
@@ -116,6 +149,7 @@ function EsgPage() {
   const training = useTrainingWorkflow(trainingPersonLabel);
   const monitoring = useMonitoringWorkflow();
   const masters = useMastersWorkflow();
+  const sites = useSitesWorkflow();
   const defaultRange = useMemo<DateRange>(() => {
     return {
       start: new Date("2026-07-01T00:00:00"),
@@ -127,12 +161,15 @@ function EsgPage() {
 
   const [dateRange, setDateRangeState] = useState<DateRange>(defaultRange);
 
-  const setDateRange = useCallback((range: DateRange) => {
-    setDateRangeState(range);
-    const y = range.start.getFullYear();
-    const m = String(range.start.getMonth() + 1).padStart(2, "0");
-    setPeriod(`${y}-${m}`);
-  }, [setPeriod]);
+  const setDateRange = useCallback(
+    (range: DateRange) => {
+      setDateRangeState(range);
+      const y = range.start.getFullYear();
+      const m = String(range.start.getMonth() + 1).padStart(2, "0");
+      setPeriod(`${y}-${m}`);
+    },
+    [setPeriod],
+  );
 
   const [projectId, setProjectIdState] = useState<string | null>(() => {
     try {
@@ -194,12 +231,14 @@ function EsgPage() {
       if (!nextSub && nextArea !== area) {
         try {
           const savedSub = sessionStorage.getItem(`esg_sub_${nextArea}`);
-          if (savedSub) nextSub = savedSub;
+          if (savedSub && !isRecordLink(savedSub)) nextSub = savedSub;
         } catch {}
       }
 
-      // Save sub-tab choice if navigating within or to an area
-      if (nextSub) {
+      // Save sub-tab choice if navigating within or to an area. A link to one
+      // record (a site, a site's month) is not a tab: remembering it reopened
+      // that record's side panel every time the area was opened again.
+      if (nextSub && !isRecordLink(nextSub)) {
         try {
           sessionStorage.setItem(`esg_sub_${nextArea}`, nextSub);
         } catch {}
@@ -272,15 +311,45 @@ function EsgPage() {
     if (sub !== undefined) {
       // Step back from sub-tab to main area root
       void navigate({ search: { area, sub: undefined } });
-    } else if (area !== "overview") {
-      // Step back from non-overview area to Overview dashboard
-      void navigate({ search: { area: "overview", sub: undefined } });
+    } else if (area !== DEFAULT_ESG_AREA) {
+      // Step back from another area to the default one
+      void navigate({ search: { area: DEFAULT_ESG_AREA, sub: undefined } });
     }
   }, [history, area, sub, navigate, setScope, setPeriod, setProjectIdState]);
 
-  const hasHistory = history.length > 0 || area !== "overview" || sub !== undefined;
+  const hasHistory = history.length > 0 || area !== DEFAULT_ESG_AREA || sub !== undefined;
 
   const openRecord = useCallback((id: string) => setDrawerId(id), []);
+
+  const investors = useInvestorList();
+  const [investorId, setInvestorId] = useState<string | null>(null);
+  const investor = useMemo(
+    () => investors.investors?.find((i) => i.id === investorId && i.active) ?? null,
+    [investors.investors, investorId],
+  );
+  const setInvestorView = useCallback((id: string | null) => {
+    setInvestorId(id);
+    // the investor sees every one of their sites: start from a clear filter
+    if (id) setFilterState((f) => ({ ...f, project: null, siteIds: [] }));
+  }, []);
+  const [filter, setFilterState] = useState<EsgFilter>(loadFilter);
+  const setFilter = useCallback((f: EsgFilter) => {
+    setFilterState(f);
+    saveFilter(f);
+  }, []);
+  // Investor view: only the investor's sites, then the filter on top.
+  const visibleSites = useMemo(
+    () =>
+      investor
+        ? sites.state.sites.filter((s) => investor.siteIds.includes(s.id))
+        : sites.state.sites,
+    [sites.state.sites, investor],
+  );
+  const scopedSites = useMemo(() => sitesInFilter(visibleSites, filter), [visibleSites, filter]);
+  // investor view is a Home-only presentation mode
+  useEffect(() => {
+    if (investor && area !== "overview") setInvestorId(null);
+  }, [investor, area]);
 
   const ctx = useMemo<EsgCtx>(
     () => ({
@@ -301,6 +370,13 @@ function EsgPage() {
       training,
       monitoring,
       masters,
+      sites,
+      filter,
+      setFilter,
+      scopedSites,
+      investors,
+      investor,
+      setInvestorView,
       openRecord,
       goto,
       goBack,
@@ -320,6 +396,13 @@ function EsgPage() {
       training,
       monitoring,
       masters,
+      sites,
+      filter,
+      setFilter,
+      scopedSites,
+      investors,
+      investor,
+      setInvestorView,
       openRecord,
       goto,
       goBack,
@@ -342,12 +425,28 @@ function EsgPage() {
 
   const body = (
     <>
-      {area === "overview" && <OverviewTab deepLinkRecordId={record ?? undefined} />}
-      {area === "esms" && <EsmsTab initialSub={sub} />}
-      {area === "projects" && <ProjectsTab initialSub={sub} />}
-      {area === "reports" && <ReportsTab />}
-      {area === "vendors" && <VendorsTab />}
+      {area === "sites" && <SitesTab key={sub ?? "sites"} initialSiteId={sub} />}
+      {area === "lifecycle" && <LifecycleTab key={sub ?? "lifecycle"} initialSub={sub} />}
+      {area === "monitoring" && <MonitoringTab key={sub ?? "monitoring"} initialSub={sub} />}
+      {area === "portal" && <DataPortalTab key={sub ?? "portal"} initialSub={sub} />}
+      {area === "tasks" && <TasksTab key={sub ?? "tasks"} initialSub={sub} />}
+      {area === "review" && <ReviewTab />}
       {area === "masters" && <MastersTab />}
+      {/* Earlier-module screens: shown in the new flow with a sample-data note
+          until rebuilt (see esg-modules.ts). "projects" is replaced by Sites. */}
+      {!SHOW_LEGACY_ESG && isLegacyEsgArea(area) && <LegacyNotice />}
+      {SHOW_LEGACY_ESG && area === "overview" && (
+        <OverviewTab deepLinkRecordId={record ?? undefined} />
+      )}
+      {/* Home rebuilt on real data (Phase 4.3); the old overview stays for legacy mode. */}
+      {!SHOW_LEGACY_ESG && area === "overview" && <HomeTab />}
+      {(SHOW_LEGACY_ESG || isNewEsgArea("esms")) && area === "esms" && <EsmsTab initialSub={sub} />}
+      {SHOW_LEGACY_ESG && area === "projects" && <ProjectsTab initialSub={sub} />}
+      {SHOW_LEGACY_ESG && area === "reports" && <ReportsTab />}
+      {/* Reports: only the AMR and BRSR for now (the ESG status report is kept
+          in reports/StatusReportTab.tsx but not shown). */}
+      {!SHOW_LEGACY_ESG && area === "reports" && <AmrBrsrReportsTab />}
+      {(SHOW_LEGACY_ESG || isNewEsgArea("vendors")) && area === "vendors" && <VendorsTab />}
     </>
   );
 
@@ -356,20 +455,27 @@ function EsgPage() {
       <PageShell
         eyebrow="Environmental · Social · Governance"
         title="ESG"
-        titleAccent="Command"
-        description="A pump against compliance decay — what's draining, who owns it, and when it must be renewed. Continuous capture; monthly reporting on the 7th."
+        titleAccent={SHOW_LEGACY_ESG ? "Command" : "Compliance"}
+        description={
+          SHOW_LEGACY_ESG
+            ? "A pump against compliance decay — what's draining, who owns it, and when it must be renewed. Continuous capture; monthly reporting on the 7th."
+            : "Set up the compliance library once, add SiteOps sites to ESG as Greenfield or Brownfield, and track each site's checklist."
+        }
         meta={
-          <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-card/60 px-3 py-2 text-[11.5px] font-medium text-muted-foreground">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
-            </span>
-            Live — dashboard reads the record continuously, not on the report cycle
-          </div>
+          SHOW_LEGACY_ESG && (
+            <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-card/60 px-3 py-2 text-[11.5px] font-medium text-muted-foreground">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
+              </span>
+              Live — dashboard reads the record continuously, not on the report cycle
+            </div>
+          )
         }
       >
         <div className="space-y-6">
           <EsgHeader area={area} />
+          {!SHOW_LEGACY_ESG && FILTERED_AREAS.has(area) && <EsgFilterBar />}
           {/* Tab switches blur-crossfade; the audience lens fades so the curated
               swap reads as a deliberate mode change, not a reload. */}
           <motion.div

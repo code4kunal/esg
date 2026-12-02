@@ -20,3 +20,4 @@ class WhoamiResponse(BaseModel):
     username: str
     display_name: str
     role: str
+    permissions: list[str] = []

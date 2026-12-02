@@ -1,18 +1,24 @@
-import React from 'react';
-import { Filter, RefreshCw, Layers, Calendar, Info } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
+import React from "react";
+import { Filter, RefreshCw, Layers, Calendar, Info } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import {
   FilterState,
   PROJECTS,
   UNIQUE_CLIENTS,
   ALL_MONTHS,
   getAvailableQuarters,
-} from '@/lib/esg-site-monitoring-adapter';
-import { cn } from '@/lib/utils';
+} from "@/lib/esg-site-monitoring-adapter";
+import { cn } from "@/lib/utils";
 
 interface DashboardFiltersProps {
   filters: FilterState;
@@ -25,18 +31,18 @@ export function DashboardFilters({ filters, onChange, onReset }: DashboardFilter
 
   // Narrows projects based on vehicleType / businessType selection
   const filteredProjectsForSelect = PROJECTS.filter((p) => {
-    if (filters.vehicleType !== 'all' && p.vehicleType !== filters.vehicleType) return false;
-    if (filters.businessType !== 'all' && p.businessType !== filters.businessType) return false;
-    if (filters.clientId !== 'all' && p.client !== filters.clientId) return false;
+    if (filters.vehicleType !== "all" && p.vehicleType !== filters.vehicleType) return false;
+    if (filters.businessType !== "all" && p.businessType !== filters.businessType) return false;
+    if (filters.clientId !== "all" && p.client !== filters.clientId) return false;
     return true;
   });
 
   const isDefault =
-    filters.projectId === 'all' &&
-    filters.clientId === 'all' &&
-    filters.vehicleType === 'all' &&
-    filters.businessType === 'all' &&
-    filters.periodType === 'all' &&
+    filters.projectId === "all" &&
+    filters.clientId === "all" &&
+    filters.vehicleType === "all" &&
+    filters.businessType === "all" &&
+    filters.periodType === "all" &&
     !filters.includeProjected;
 
   return (
@@ -48,7 +54,9 @@ export function DashboardFilters({ filters, onChange, onReset }: DashboardFilter
           </div>
           <div>
             <h3 className="text-[13.5px] font-bold text-foreground">Performance Filters</h3>
-            <p className="text-[11px] text-muted-foreground">Filter operations by project, vehicle type, and timeframe</p>
+            <p className="text-[11px] text-muted-foreground">
+              Filter operations by project, vehicle type, and timeframe
+            </p>
           </div>
         </div>
 
@@ -60,11 +68,14 @@ export function DashboardFilters({ filters, onChange, onReset }: DashboardFilter
               checked={filters.includeProjected}
               onCheckedChange={(checked) => onChange({ ...filters, includeProjected: checked })}
             />
-            <Label htmlFor="include-projected" className="text-[12px] font-semibold text-foreground cursor-pointer">
+            <Label
+              htmlFor="include-projected"
+              className="text-[12px] font-semibold text-foreground cursor-pointer"
+            >
               Include projected months
             </Label>
             <span className="text-[10px] text-muted-foreground rounded bg-muted px-1 py-0.5">
-              {filters.includeProjected ? 'On (Dashed)' : 'Off'}
+              {filters.includeProjected ? "On (Dashed)" : "Off"}
             </span>
           </div>
 
@@ -102,7 +113,7 @@ export function DashboardFilters({ filters, onChange, onReset }: DashboardFilter
               </SelectItem>
               {filteredProjectsForSelect.map((p) => (
                 <SelectItem key={p.id} value={p.id} className="text-[12px]">
-                  {p.name} {p.hasMonthlyData ? '' : ' (No MIS)'}
+                  {p.name} {p.hasMonthlyData ? "" : " (No MIS)"}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -217,7 +228,7 @@ export function DashboardFilters({ filters, onChange, onReset }: DashboardFilter
       </div>
 
       {/* Sub-selectors for Period Types */}
-      {filters.periodType === 'month' && (
+      {filters.periodType === "month" && (
         <div className="flex items-center gap-3 pt-2">
           <span className="text-[12px] font-medium text-muted-foreground">Select Month:</span>
           <Select
@@ -228,17 +239,19 @@ export function DashboardFilters({ filters, onChange, onReset }: DashboardFilter
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {ALL_MONTHS.slice().reverse().map((m) => (
-                <SelectItem key={m} value={m} className="text-[12px]">
-                  {m}
-                </SelectItem>
-              ))}
+              {ALL_MONTHS.slice()
+                .reverse()
+                .map((m) => (
+                  <SelectItem key={m} value={m} className="text-[12px]">
+                    {m}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
         </div>
       )}
 
-      {filters.periodType === 'quarter' && (
+      {filters.periodType === "quarter" && (
         <div className="flex items-center gap-3 pt-2">
           <span className="text-[12px] font-medium text-muted-foreground">Select Quarter:</span>
           <Select
@@ -259,7 +272,7 @@ export function DashboardFilters({ filters, onChange, onReset }: DashboardFilter
         </div>
       )}
 
-      {filters.periodType === 'custom' && (
+      {filters.periodType === "custom" && (
         <div className="flex flex-wrap items-center gap-3 pt-2 text-[12px]">
           <span className="font-medium text-muted-foreground">From:</span>
           <Select

@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { Zap, Route, Gauge, Calculator, RefreshCw, Info, CheckCircle2 } from 'lucide-react';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import React, { useState, useEffect } from "react";
+import { Zap, Route, Gauge, Calculator, RefreshCw, Info, CheckCircle2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 interface EnergyEfficiencyCardProps {
   initialEnergyKwh?: number;
@@ -34,8 +34,8 @@ export function EnergyEfficiencyCard({
   }, [initialDistanceKm]);
 
   // Parse numeric values
-  const energyNum = parseFloat(energyUsed.replace(/,/g, '')) || 0;
-  const distanceNum = parseFloat(distanceKm.replace(/,/g, '')) || 0;
+  const energyNum = parseFloat(energyUsed.replace(/,/g, "")) || 0;
+  const distanceNum = parseFloat(distanceKm.replace(/,/g, "")) || 0;
 
   // Exact Formula: Energy Consumption (kWh/km) = Energy Used (kWh) ÷ Distance Travelled (km)
   const calculatedConsumption = distanceNum > 0 ? (energyNum / distanceNum).toFixed(2) : "0.00";
@@ -49,7 +49,7 @@ export function EnergyEfficiencyCard({
     <div
       className={cn(
         "rounded-2xl border border-primary/20 bg-card p-5 md:p-6 shadow-elevated space-y-5 transition-all dark:border-primary/25",
-        className
+        className,
       )}
     >
       {/* Card Header & Metadata Info */}
@@ -59,9 +59,7 @@ export function EnergyEfficiencyCard({
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <Zap className="h-4 w-4" />
             </div>
-            <h3 className="text-[16px] font-bold tracking-tight text-foreground">
-              {title}
-            </h3>
+            <h3 className="text-[16px] font-bold tracking-tight text-foreground">{title}</h3>
             <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10.5px] font-bold text-primary">
               {domainTag}
             </span>
@@ -70,7 +68,8 @@ export function EnergyEfficiencyCard({
             </span>
           </div>
           <p className="text-[12px] text-muted-foreground">
-            {subtitle} — Interactive performance calculation and metric tracker across fleet operations.
+            {subtitle} — Interactive performance calculation and metric tracker across fleet
+            operations.
           </p>
         </div>
 
@@ -105,7 +104,10 @@ export function EnergyEfficiencyCard({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Input 1: Energy Used (kWh) */}
         <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-2">
-          <label htmlFor="energy-used-input" className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <label
+            htmlFor="energy-used-input"
+            className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+          >
             <span className="flex items-center gap-1.5">
               <Zap className="h-3.5 w-3.5 text-amber-500" />
               Energy Used (kWh)
@@ -135,7 +137,10 @@ export function EnergyEfficiencyCard({
 
         {/* Input 2: Distance Travelled (km) */}
         <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-2">
-          <label htmlFor="distance-travelled-input" className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <label
+            htmlFor="distance-travelled-input"
+            className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+          >
             <span className="flex items-center gap-1.5">
               <Route className="h-3.5 w-3.5 text-primary" />
               Distance Travelled (km)

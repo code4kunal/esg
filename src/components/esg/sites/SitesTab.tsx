@@ -1,0 +1,815 @@
+import { useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  Building2,
+  CheckCircle2,
+  ChevronRight,
+  HardHat,
+  MapPin,
+  Plus,
+  Search,
+  Users,
+} from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+import { needsSignIn, signInAgain } from "@/lib/esg-api";
+import { fmtDate } from "@/lib/esg-data";
+import {
+  ACTION_STATUSES,
+  STATUS_META,
+  TEAM_ROLES,
+  countStatuses,
+  companiesInEsg,
+  companyLabel,
+  personName,
+  type ComplianceStatus,
+  type ComplianceView,
+  type Site,
+  type SiteStage,
+} from "@/lib/esg-sites";
+import { EmptyState, PanelCard, useEsg } from "../primitives";
+import { Segmented } from "../Segmented";
+import { ChecklistView, ProgressBar } from "./ChecklistView";
+import { ComplianceDrawer, useActor } from "./ComplianceDrawer";
+import { OnboardSiteWizard } from "./OnboardSiteWizard";
+import { LifecycleReportsCard } from "./LifecycleReportsCard";
+
+type View = "sites" | "company";
+
+const ATTENTION: ComplianceStatus[] = ["expired", "missing", "rejected", "expiring", "review"];
+
+/** `initialSiteId` (?sub=<site id>) opens that site's checklist — used by the
+ * Lifecycle site view's Permits / Compliance boxes. */
+export function SitesTab({ initialSiteId }: { initialSiteId?: string } = {}) {
+  const { sites } = useEsg();
+  const actor = useActor();
+  const [view, setView] = useState<View>("sites");
+  const [selected, setSelected] = useState<string | null>(initialSiteId ?? null);
+  const [onboarding, setOnboarding] = useState(false);
+  const [openSc, setOpenSc] = useState<string | null>(null);
+
+  const site = selected ? sites.state.sites.find((s) => s.id === selected) : undefined;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented<View>
+          ariaLabel="Sites and compliance view"
+          value={view}
+          onChange={(v) => {
+            setView(v);
+            setSelected(null);
+          }}
+          options={[
+            { key: "sites", label: "Sites" },
+            { key: "company", label: "Company compliances" },
+          ]}
+        />
+        {view === "sites" && actor.canUpload && (
+          <Button onClick={() => setOnboarding(true)}>
+            <Plus className="mr-1.5 h-4 w-4" /> Add site
+          </Button>
+        )}
+      </div>
+
+      <DataSourceNotice />
+
+      {view === "sites" &&
+        (site ? (
+          <SiteDetail site={site} onBack={() => setSelected(null)} onOpen={setOpenSc} />
+        ) : (
+          <SiteList
+            onSelect={setSelected}
+            onAdd={actor.canUpload ? () => setOnboarding(true) : undefined}
+          />
+        ))}
+      {view === "company" && <CompanyCompliances onOpen={setOpenSc} />}
+
+      <OnboardSiteWizard
+        open={onboarding}
+        onOpenChange={setOnboarding}
+        onCreated={(id) => setSelected(id)}
+      />
+      <ComplianceDrawer siteComplianceId={openSc} onClose={() => setOpenSc(null)} />
+    </div>
+  );
+}
+
+/** Tells the user when they are NOT looking at ESG backend data. */
+export function DataSourceNotice() {
+  const { sites } = useEsg();
+  if (sites.source === "api" && sites.loading) {
+    return <p className="text-[12px] text-muted-foreground">Loading sites from the ESG backend…</p>;
+  }
+  if (!sites.error) return null;
+  return (
+    <div
+      role="status"
+      className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-[12.5px]"
+    >
+      <p className="font-medium text-foreground">
+        Showing sample sites — not your real data, and nothing is saved to ESG
+      </p>
+      <p className="mt-0.5 text-muted-foreground">
+        {needsSignIn(sites.error)
+          ? "Your sign-in has expired, so ESG could not load your sites."
+          : `${sites.error} Changes you make now stay in this browser only.`}
+      </p>
+      {needsSignIn(sites.error) && (
+        <Button size="sm" className="mt-2 h-7" onClick={signInAgain}>
+          Sign in again
+        </Button>
+      )}
+    </div>
+  );
+}
+
+type Health = "action" | "soon" | "good";
+
+/** One word for a checklist's state — drives colours everywhere. */
+function healthOf(c: ReturnType<typeof countStatuses>): Health {
+  if (c.expired + c.missing + c.rejected > 0) return "action";
+  if (c.expiring > 0) return "soon";
+  return "good";
+}
+const HEALTH_TONE = { action: "danger", soon: "warning", good: "success" } as const;
+const pct = (c: ReturnType<typeof countStatuses>) =>
+  c.total ? Math.round((c.done / c.total) * 100) : 0;
+
+/** Plain-words status line: "● 1 expired · ● 11 not uploaded" or "All in order". */
+function StatusCounts({ counts }: { counts: ReturnType<typeof countStatuses> }) {
+  const shown = ATTENTION.filter((s) => counts[s] > 0);
+  if (shown.length === 0) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-success">
+        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> All in order
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
+      {shown.map((s) => (
+        <span key={s} className="inline-flex items-center gap-1.5" title={STATUS_META[s].hint}>
+          <span
+            className="h-2 w-2 rounded-full"
+            style={{ background: STATUS_META[s].color }}
+            aria-hidden
+          />
+          <span className="num font-semibold">{counts[s]}</span>
+          <span className="text-muted-foreground">{STATUS_META[s].label.toLowerCase()}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function TypeChip({ siteTypeId }: { siteTypeId: string }) {
+  const { sites } = useEsg();
+  const t = sites.state.siteTypes.find((x) => x.id === siteTypeId);
+  const key = t?.key ?? siteTypeId; // API ids are uuids; the key says which type it is
+  return (
+    <span
+      title={t?.assessmentPath || t?.description}
+      className={cn(
+        "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+        key === "greenfield"
+          ? "bg-success/12 text-success"
+          : key === "brownfield"
+            ? "bg-warning/12 text-warning"
+            : "bg-muted text-muted-foreground",
+      )}
+    >
+      {t?.label ?? siteTypeId}
+    </span>
+  );
+}
+
+function StageBadge({ site }: { site: Site }) {
+  return site.stage === "operational" ? (
+    <span className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground">
+      <span className="h-2 w-2 rounded-full bg-success" aria-hidden /> Running
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground">
+      <HardHat className="h-3.5 w-3.5 text-warning" aria-hidden />
+      Under construction
+      {site.codDate && <> · go-live {fmtDate(site.codDate)}</>}
+    </span>
+  );
+}
+
+/** "Company › Project", without repeating a name that is the same at both levels. */
+function companyProject(state: Parameters<typeof companyLabel>[0], s: Site) {
+  const company = companyLabel(state, s.entityId);
+  return [company, s.projectName && s.projectName !== company ? s.projectName : undefined]
+    .filter(Boolean)
+    .join(" › ");
+}
+
+/** Totals across every active site — the first thing on the Sites screen. */
+function SitesSummary() {
+  const { sites } = useEsg();
+  const active = sites.state.sites.filter((s) => s.active);
+  const all = countStatuses(active.flatMap((s) => sites.siteViews(s.id)));
+  const needAction = all.expired + all.missing + all.rejected;
+  const tiles = [
+    {
+      label: "Sites in ESG",
+      value: String(active.length),
+      hint: `${active.filter((s) => s.stage === "operational").length} running`,
+      tone: "text-foreground",
+    },
+    {
+      label: "Compliant",
+      value: `${pct(all)}%`,
+      hint: `${all.done} of ${all.total} in order`,
+      tone: "text-foreground",
+    },
+    {
+      label: "Need action",
+      value: String(needAction),
+      hint: "expired, not uploaded or rejected",
+      tone: needAction ? "text-destructive" : "text-success",
+    },
+    {
+      label: "Expiring soon",
+      value: String(all.expiring),
+      hint: "inside the reminder window",
+      tone: all.expiring ? "text-warning" : "text-foreground",
+    },
+    {
+      label: "Waiting for review",
+      value: String(all.review),
+      hint: "uploaded, not yet verified",
+      tone: all.review ? "text-primary" : "text-foreground",
+    },
+  ];
+  // One compact strip instead of five tall cards: same numbers, a third of the height.
+  return (
+    <div className="grid grid-cols-2 divide-border/50 overflow-hidden rounded-xl border border-border/60 bg-card sm:grid-cols-3 lg:grid-cols-5 lg:divide-x">
+      {tiles.map((t) => (
+        <div key={t.label} className="min-w-0 px-4 py-2.5" title={t.hint}>
+          <div className="flex items-baseline gap-2">
+            <span className={cn("num text-[18px] font-semibold leading-tight", t.tone)}>
+              {t.value}
+            </span>
+            <span className="truncate text-[12px] text-muted-foreground">{t.label}</span>
+          </div>
+          <div className="truncate text-[11px] text-muted-foreground/80">{t.hint}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+type ListFilter = "all" | "action" | "good";
+
+function SiteList({ onSelect, onAdd }: { onSelect: (id: string) => void; onAdd?: () => void }) {
+  const { sites } = useEsg();
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<ListFilter>("all");
+
+  const all = useMemo(
+    () =>
+      sites.state.sites
+        .filter((s) => s.active)
+        .map((s) => ({ site: s, counts: countStatuses(sites.siteViews(s.id)) })),
+    [sites],
+  );
+  const attentionCount = all.filter(({ counts }) => healthOf(counts) !== "good").length;
+
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return all
+      .filter(({ site }) =>
+        !needle
+          ? true
+          : [
+              site.name,
+              site.siteopsCode,
+              site.location,
+              site.projectName,
+              companyLabel(sites.state, site.entityId),
+            ].some((v) => v?.toLowerCase().includes(needle)),
+      )
+      .filter(({ counts }) =>
+        filter === "all"
+          ? true
+          : filter === "action"
+            ? healthOf(counts) !== "good"
+            : healthOf(counts) === "good",
+      )
+      .sort((a, b) => pct(a.counts) - pct(b.counts) || a.site.name.localeCompare(b.site.name));
+  }, [q, filter, all, sites.state]);
+
+  if (!sites.state.sites.some((s) => s.active)) {
+    return (
+      <PanelCard>
+        <EmptyState
+          icon={Building2}
+          title="No sites in ESG yet"
+          hint="Add a site from SiteOps — its compliance checklist is created automatically from Setup."
+        />
+        {onAdd && (
+          <div className="flex justify-center pb-8">
+            <Button onClick={onAdd}>
+              <Plus className="mr-1.5 h-4 w-4" /> Add your first site
+            </Button>
+          </div>
+        )}
+      </PanelCard>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <SitesSummary />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[220px] max-w-md flex-1">
+          <Search
+            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search site, code, company, project or place"
+            className="h-9 pl-8 text-[12.5px]"
+            aria-label="Search sites"
+          />
+        </div>
+        <Segmented<ListFilter>
+          ariaLabel="Filter sites"
+          size="sm"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { key: "all", label: `All ${all.length}` },
+            { key: "action", label: `Needs attention ${attentionCount}` },
+            { key: "good", label: `All good ${all.length - attentionCount}` },
+          ]}
+        />
+        <span className="ml-auto text-[12px] text-muted-foreground">
+          {rows.length === all.length
+            ? `${all.length} site${all.length === 1 ? "" : "s"}`
+            : `${rows.length} of ${all.length} sites`}{" "}
+          · worst first
+        </span>
+      </div>
+
+      {rows.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border/70">
+          <EmptyState title="No sites match" hint="Try another search or filter." />
+        </div>
+      ) : (
+        // A dense table: one ~48px row per site instead of a ~170px card,
+        // so a whole portfolio fits on one screen and columns can be scanned.
+        <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
+          <div
+            className={cn(
+              SITE_GRID,
+              "border-b border-border/50 bg-muted/30 px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground",
+            )}
+          >
+            <span>Site</span>
+            <span className="hidden md:block">Type · stage</span>
+            <span className="hidden lg:block">Location</span>
+            <span>Compliant</span>
+            <span className="hidden sm:block">Open items</span>
+            <span aria-hidden />
+          </div>
+          <ul className="divide-y divide-border/40">
+            {rows.map(({ site: s, counts }) => {
+              const health = healthOf(counts);
+              return (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelect(s.id)}
+                    className={cn(
+                      SITE_GRID,
+                      "group w-full px-4 py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none",
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={cn(
+                          "h-2 w-2 shrink-0 rounded-full",
+                          health === "action"
+                            ? "bg-destructive"
+                            : health === "soon"
+                              ? "bg-warning"
+                              : "bg-success",
+                        )}
+                        aria-hidden
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate text-[13px] font-semibold">
+                          {s.name}
+                          {s.siteopsCode && (
+                            <span className="num ml-1.5 text-[11px] font-normal text-muted-foreground">
+                              {s.siteopsCode}
+                            </span>
+                          )}
+                        </span>
+                        <span className="block truncate text-[11.5px] text-muted-foreground">
+                          {companyProject(sites.state, s)}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="hidden min-w-0 flex-col items-start gap-1 md:flex">
+                      <TypeChip siteTypeId={s.siteTypeId} />
+                      <StageBadge site={s} />
+                    </span>
+                    <span className="hidden min-w-0 items-center gap-1 text-[12px] text-muted-foreground lg:flex">
+                      {s.location ? (
+                        <>
+                          <MapPin className="h-3 w-3 shrink-0" aria-hidden />
+                          <span className="truncate">{s.location}</span>
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="flex items-baseline justify-between gap-2 text-[12px]">
+                        <span className="num font-semibold">{pct(counts)}%</span>
+                        <span className="num text-[11px] text-muted-foreground">
+                          {counts.done}/{counts.total}
+                        </span>
+                      </span>
+                      <ProgressBar
+                        done={counts.done}
+                        total={counts.total}
+                        tone={HEALTH_TONE[health]}
+                        className="mt-1"
+                      />
+                    </span>
+                    <span className="hidden min-w-0 sm:block">
+                      <StatusCounts counts={counts} />
+                    </span>
+                    <ChevronRight
+                      className="h-4 w-4 shrink-0 justify-self-end text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                      aria-hidden
+                    />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Column template shared by the header and every row so they line up. */
+const SITE_GRID =
+  "grid items-center gap-x-4 grid-cols-[minmax(0,1fr)_110px_16px] sm:grid-cols-[minmax(0,1fr)_120px_minmax(0,1fr)_16px] md:grid-cols-[minmax(0,1.4fr)_150px_120px_minmax(0,1.2fr)_16px] lg:grid-cols-[minmax(0,1.4fr)_150px_minmax(0,1fr)_130px_minmax(0,1.3fr)_16px]";
+
+type RowFilter = "all" | "action" | "expiring" | "review" | "upcoming" | "done";
+
+const ROW_FILTERS: {
+  key: Exclude<RowFilter, "all">;
+  label: string;
+  color: string;
+  match: (s: ComplianceStatus) => boolean;
+}[] = [
+  {
+    key: "action",
+    label: "Need action",
+    color: "var(--color-destructive)",
+    match: (s) => ACTION_STATUSES.includes(s),
+  },
+  {
+    key: "expiring",
+    label: "Expiring soon",
+    color: "var(--color-warning)",
+    match: (s) => s === "expiring",
+  },
+  {
+    key: "review",
+    label: "Waiting for review",
+    color: "var(--color-primary)",
+    match: (s) => s === "review",
+  },
+  {
+    key: "upcoming",
+    label: "Not due yet",
+    color: "var(--color-muted-foreground)",
+    match: (s) => s === "upcoming",
+  },
+  { key: "done", label: "Valid", color: "var(--color-success)", match: (s) => s === "valid" },
+];
+
+/** Clickable counts that filter a checklist. */
+function StatusTiles({
+  views,
+  value,
+  onChange,
+}: {
+  views: ComplianceView[];
+  value: RowFilter;
+  onChange: (f: RowFilter) => void;
+}) {
+  const tile = (on: boolean, dim: boolean) =>
+    cn(
+      "rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+      on ? "border-primary/50 bg-primary/5" : "border-border/60 bg-card hover:bg-muted/30",
+      dim && !on && "opacity-60",
+    );
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <button
+        type="button"
+        onClick={() => onChange("all")}
+        aria-pressed={value === "all"}
+        className={tile(value === "all", false)}
+      >
+        <div className="num text-[18px] font-semibold">
+          {views.filter((v) => v.status !== "na").length}
+        </div>
+        <div className="text-[11.5px] text-muted-foreground">All compliances</div>
+      </button>
+      {ROW_FILTERS.map((f) => {
+        const n = views.filter((v) => f.match(v.status)).length;
+        const on = value === f.key;
+        return (
+          <button
+            key={f.key}
+            type="button"
+            onClick={() => onChange(on ? "all" : f.key)}
+            aria-pressed={on}
+            className={tile(on, n === 0)}
+          >
+            <div
+              className="num text-[18px] font-semibold"
+              style={{ color: n ? f.color : undefined }}
+            >
+              {n}
+            </div>
+            <div className="text-[11.5px] text-muted-foreground">{f.label}</div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function filterViews(views: ComplianceView[], f: RowFilter) {
+  if (f === "all") return views;
+  const rule = ROW_FILTERS.find((x) => x.key === f)!;
+  return views.filter((v) => rule.match(v.status));
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] text-muted-foreground">{label}</dt>
+      <dd className="truncate text-[12.5px] font-medium">{children}</dd>
+    </div>
+  );
+}
+
+function SiteDetail({
+  site,
+  onBack,
+  onOpen,
+}: {
+  site: Site;
+  onBack: () => void;
+  onOpen: (id: string) => void;
+}) {
+  const { sites } = useEsg();
+  const actor = useActor();
+  const views = sites.siteViews(site.id);
+  const counts = countStatuses(views);
+  const health = healthOf(counts);
+  const [filter, setFilter] = useState<RowFilter>("all");
+  const [adding, setAdding] = useState(false);
+
+  const addable = useMemo(
+    () =>
+      sites.state.items.filter(
+        (i) => i.active && i.scope === "site" && !views.some((v) => v.item.id === i.id),
+      ),
+    [sites.state.items, views],
+  );
+
+  return (
+    <div className="space-y-4">
+      <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
+        <ArrowLeft className="mr-1.5 h-4 w-4" /> All sites
+      </Button>
+
+      <PanelCard>
+        <div className="flex flex-wrap items-start justify-between gap-5 px-5 py-4">
+          <div className="min-w-0 flex-1 space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-[20px] font-semibold tracking-tight">{site.name}</h2>
+              <TypeChip siteTypeId={site.siteTypeId} />
+              <StageBadge site={site} />
+            </div>
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-2.5 sm:grid-cols-3 lg:grid-cols-6">
+              <Fact label="Company">{companyLabel(sites.state, site.entityId)}</Fact>
+              <Fact label="Project">{site.projectName || "—"}</Fact>
+              <Fact label="Location">{site.location || "—"}</Fact>
+              <Fact label="SiteOps code">{site.siteopsCode || "—"}</Fact>
+              <Fact label="Go-live (COD)">{site.codDate ? fmtDate(site.codDate) : "Not set"}</Fact>
+              <div className="min-w-0">
+                <dt className="text-[11px] text-muted-foreground">Is it running?</dt>
+                <dd>
+                  <Select
+                    value={site.stage}
+                    onValueChange={(x) =>
+                      void sites.setSiteStage(site.id, x as SiteStage).catch(() => {})
+                    }
+                    disabled={!actor.canUpload}
+                  >
+                    <SelectTrigger className="h-7 w-full text-[12px]" aria-label="Is it running?">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="construction">Not yet — under construction</SelectItem>
+                      <SelectItem value="operational">Yes — running</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </dd>
+              </div>
+            </dl>
+          </div>
+          <div className="w-full shrink-0 sm:w-[220px]">
+            <div className="flex items-baseline justify-between">
+              <span className="num text-[28px] font-semibold leading-none">{pct(counts)}%</span>
+              <span className="text-[12px] text-muted-foreground">compliant</span>
+            </div>
+            <ProgressBar
+              done={counts.done}
+              total={counts.total}
+              tone={HEALTH_TONE[health]}
+              className="mt-2"
+            />
+            <div className="mt-1.5 text-[12px] text-muted-foreground">
+              {counts.done} of {counts.total} compliances in order
+            </div>
+          </div>
+        </div>
+        <div className="border-t border-border/50 px-5 py-3">
+          <div className="mb-2 flex items-center gap-1.5 text-[12px] font-medium">
+            <Users className="h-3.5 w-3.5 text-primary" aria-hidden /> Site team
+          </div>
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3 lg:grid-cols-5">
+            {TEAM_ROLES.map((r) => (
+              <Fact key={r.key} label={r.label}>
+                {site.teamNames?.[r.key] || personName(site.team[r.key]) || "—"}
+              </Fact>
+            ))}
+          </dl>
+        </div>
+      </PanelCard>
+
+      <LifecycleReportsCard site={site} />
+
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="text-[15px] font-semibold tracking-tight">Compliance checklist</h3>
+          <p className="text-[12px] text-muted-foreground">
+            Click a row to upload a document, see its history or mark it not applicable.
+          </p>
+        </div>
+        {actor.canUpload && addable.length > 0 && (
+          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+            <Plus className="mr-1.5 h-3.5 w-3.5" /> Add a compliance to this site
+          </Button>
+        )}
+      </div>
+
+      <StatusTiles views={views} value={filter} onChange={setFilter} />
+
+      <ChecklistView
+        views={filterViews(views, filter)}
+        state={sites.state}
+        onOpen={onOpen}
+        showProgress={filter === "all"}
+        emptyTitle={filter === "all" ? "No compliances on this checklist" : "Nothing here"}
+        emptyHint={
+          filter === "all"
+            ? "Add compliances in Setup, or add one to this site."
+            : "No compliance has this status right now."
+        }
+      />
+
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>Add a compliance to {site.name}</DialogTitle>
+            <DialogDescription>
+              For something only this site needs. To add it to every site of a type, edit the
+              compliance list in Setup instead.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="divide-y divide-border/40 rounded-lg border border-border/60">
+            {addable.map((it) => (
+              <li
+                key={it.id}
+                className="flex items-center justify-between gap-3 px-3 py-2 text-[12.5px]"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate">{it.name}</span>
+                  <span className="block truncate text-[11.5px] text-muted-foreground">
+                    {it.authority}
+                  </span>
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 shrink-0"
+                  onClick={() => {
+                    sites
+                      .addManualItem(site.id, it.id)
+                      .then(() => setAdding(false))
+                      .catch(() => {});
+                  }}
+                >
+                  Add
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function CompanyCompliances({ onOpen }: { onOpen: (id: string) => void }) {
+  const { sites } = useEsg();
+  // Holders come from SiteOps: the organisation (Group) and each company with an ESG site.
+  const companies = companiesInEsg(sites.state);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [filter, setFilter] = useState<RowFilter>("all");
+  const entityId = picked && companies.some((c) => c.id === picked) ? picked : companies[0]?.id;
+  const views = entityId ? sites.companyViews(entityId) : [];
+
+  if (!entityId) {
+    return (
+      <PanelCard>
+        <EmptyState
+          icon={Building2}
+          title="No companies yet"
+          hint="A company's own papers (incorporation, ROC filings…) appear here once one of its sites is added to ESG."
+        />
+      </PanelCard>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h3 className="text-[15px] font-semibold tracking-tight">Company compliances</h3>
+        <p className="text-[12px] text-muted-foreground">
+          Papers held once by each legal company rather than by a site — incorporation, MOA/AOA, ROC
+          filings. The Group is the parent company in SiteOps.
+        </p>
+      </div>
+      <Segmented<string>
+        ariaLabel="Company"
+        value={entityId}
+        onChange={(id) => {
+          setPicked(id);
+          setFilter("all");
+        }}
+        options={companies.map((c) => ({ key: c.id, label: c.name }))}
+      />
+      <StatusTiles views={views} value={filter} onChange={setFilter} />
+      <ChecklistView
+        views={filterViews(views, filter)}
+        state={sites.state}
+        onOpen={onOpen}
+        showProgress={filter === "all"}
+        emptyTitle={filter === "all" ? "No company compliances yet" : "Nothing here"}
+        emptyHint={
+          filter === "all"
+            ? "Add compliances held by the company in Setup → Compliance list."
+            : "No compliance has this status right now."
+        }
+      />
+    </div>
+  );
+}

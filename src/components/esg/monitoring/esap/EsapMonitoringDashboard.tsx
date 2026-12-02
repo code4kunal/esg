@@ -1,6 +1,6 @@
-import React, { useState, useMemo } from 'react';
-import { Calendar, FileSearch, Download } from 'lucide-react';
-import { toast } from 'sonner';
+import React, { useState, useMemo } from "react";
+import { Calendar, FileSearch, Download } from "lucide-react";
+import { toast } from "sonner";
 import {
   daysUntil,
   ESAP_ACTIONS,
@@ -9,23 +9,23 @@ import {
   esapState,
   personById,
   type EsapAction,
-} from '@/lib/esg-data';
+} from "@/lib/esg-data";
 import {
   computeEsapKpis,
   INITIAL_ESAP_FILTERS,
   type EsapFilterState,
-} from '@/lib/esg-esap-adapter';
-import { exportToXlsx } from '@/lib/export-xlsx';
-import { Button } from '@/components/ui/button';
-import { useEsg } from '../../primitives';
-import { EsapDashboardFilters } from './EsapDashboardFilters';
-import { EsapKpiCardsRow } from './EsapKpiCardsRow';
-import { EsapOperationalCharts } from './EsapOperationalCharts';
-import { EsapRiskCharts } from './EsapRiskCharts';
-import { EsapComparisonTable } from './EsapComparisonTable';
-import { EsapDataCoverageGrid } from './EsapDataCoverageGrid';
-import { EsapSourceIssuesList } from './EsapSourceIssuesList';
-import { EsapDetailDrawer } from './EsapDetailDrawer';
+} from "@/lib/esg-esap-adapter";
+import { exportToXlsx } from "@/lib/export-xlsx";
+import { Button } from "@/components/ui/button";
+import { useEsg } from "../../primitives";
+import { EsapDashboardFilters } from "./EsapDashboardFilters";
+import { EsapKpiCardsRow } from "./EsapKpiCardsRow";
+import { EsapOperationalCharts } from "./EsapOperationalCharts";
+import { EsapRiskCharts } from "./EsapRiskCharts";
+import { EsapComparisonTable } from "./EsapComparisonTable";
+import { EsapDataCoverageGrid } from "./EsapDataCoverageGrid";
+import { EsapSourceIssuesList } from "./EsapSourceIssuesList";
+import { EsapDetailDrawer } from "./EsapDetailDrawer";
 
 interface EsapMonitoringDashboardProps {
   onOpenSource?: (sub: string) => void;
@@ -34,7 +34,7 @@ interface EsapMonitoringDashboardProps {
 export function EsapMonitoringDashboard({ onOpenSource }: EsapMonitoringDashboardProps) {
   const { scope, policy, audit } = useEsg();
   const [filters, setFilters] = useState<EsapFilterState>(INITIAL_ESAP_FILTERS);
-  const [actionOverrides, setActionOverrides] = useState<Record<string, EsapAction['status']>>({});
+  const [actionOverrides, setActionOverrides] = useState<Record<string, EsapAction["status"]>>({});
   const [selectedAction, setSelectedAction] = useState<EsapAction | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -58,34 +58,34 @@ export function EsapMonitoringDashboard({ onOpenSource }: EsapMonitoringDashboar
   };
 
   const advanceStatus = (a: EsapAction) => {
-    const next = a.status === 'open' ? 'in-progress' : 'closed';
+    const next = a.status === "open" ? "in-progress" : "closed";
     setActionOverrides((o) => ({ ...o, [a.id]: next }));
-    toast.success(next === 'closed' ? 'Action marked closed' : 'Action moved to in-progress', {
+    toast.success(next === "closed" ? "Action marked closed" : "Action moved to in-progress", {
       description: `${a.action}`,
     });
   };
 
-  const handleKpiFilterClick = (st: 'all' | 'open' | 'overdue' | 'closed') => {
+  const handleKpiFilterClick = (st: "all" | "open" | "overdue" | "closed") => {
     setFilters((prev) => ({ ...prev, status: st }));
   };
 
   const handleExportAll = () => {
     if (allScopedActions.length === 0) {
-      toast.error('No actions available to export.');
+      toast.error("No actions available to export.");
       return;
     }
 
     exportToXlsx(
-      'esap-monitoring-report',
+      "esap-monitoring-report",
       [
-        { key: 'Action', header: 'Action Item' },
-        { key: 'Finding', header: 'Origin Finding' },
-        { key: 'Source', header: 'Source' },
-        { key: 'Owner', header: 'Owner' },
-        { key: 'Due', header: 'Target Due Date' },
-        { key: 'Severity', header: 'Risk Severity' },
-        { key: 'Status', header: 'Status' },
-        { key: 'NC Ref', header: 'NC Ref' },
+        { key: "Action", header: "Action Item" },
+        { key: "Finding", header: "Origin Finding" },
+        { key: "Source", header: "Source" },
+        { key: "Owner", header: "Owner" },
+        { key: "Due", header: "Target Due Date" },
+        { key: "Severity", header: "Risk Severity" },
+        { key: "Status", header: "Status" },
+        { key: "NC Ref", header: "NC Ref" },
       ],
       allScopedActions.map((a) => ({
         Action: a.action,
@@ -93,14 +93,21 @@ export function EsapMonitoringDashboard({ onOpenSource }: EsapMonitoringDashboar
         Source: esapSourceLabel(a.source).label,
         Owner: personById(a.ownerId)?.name ?? a.ownerId,
         Due: a.due,
-        Severity: a.severity ?? 'minor',
-        Status: a.status === 'closed' ? 'Closed' : esapState(a) === 'overdue' ? 'Overdue' : a.status === 'in-progress' ? 'In Progress' : 'Open',
-        'NC Ref': a.ncRef ?? '',
+        Severity: a.severity ?? "minor",
+        Status:
+          a.status === "closed"
+            ? "Closed"
+            : esapState(a) === "overdue"
+              ? "Overdue"
+              : a.status === "in-progress"
+                ? "In Progress"
+                : "Open",
+        "NC Ref": a.ncRef ?? "",
       })),
-      'ESAP Register',
+      "ESAP Register",
     );
 
-    toast.success('ESAP Monitoring Report Exported', {
+    toast.success("ESAP Monitoring Report Exported", {
       description: `${allScopedActions.length} actions exported to Excel.`,
     });
   };
@@ -121,7 +128,8 @@ export function EsapMonitoringDashboard({ onOpenSource }: EsapMonitoringDashboar
             </span>
           </div>
           <p className="text-[12.5px] text-muted-foreground mt-0.5">
-            Monitor corrective actions, target completion timelines, risk severities, and source compliance across projects and depots.
+            Monitor corrective actions, target completion timelines, risk severities, and source
+            compliance across projects and depots.
           </p>
           <p className="text-[11.5px] font-medium text-muted-foreground/80 mt-1 flex items-center gap-1.5">
             <Calendar className="h-3.5 w-3.5 text-primary" /> {coverageSubtitle}
@@ -141,29 +149,16 @@ export function EsapMonitoringDashboard({ onOpenSource }: EsapMonitoringDashboar
       </div>
 
       {/* Performance Filters */}
-      <EsapDashboardFilters
-        filters={filters}
-        onChange={setFilters}
-        onReset={handleResetFilters}
-      />
+      <EsapDashboardFilters filters={filters} onChange={setFilters} onReset={handleResetFilters} />
 
       {/* KPI Cards Row (5 Cards) */}
-      <EsapKpiCardsRow
-        kpis={kpis}
-        onFilterClick={handleKpiFilterClick}
-      />
+      <EsapKpiCardsRow kpis={kpis} onFilterClick={handleKpiFilterClick} />
 
       {/* Operational Charts */}
-      <EsapOperationalCharts
-        actions={allScopedActions}
-        filters={filters}
-      />
+      <EsapOperationalCharts actions={allScopedActions} filters={filters} />
 
       {/* Risk & Governance Charts */}
-      <EsapRiskCharts
-        actions={allScopedActions}
-        filters={filters}
-      />
+      <EsapRiskCharts actions={allScopedActions} filters={filters} />
 
       {/* Action Register Comparison Table */}
       <EsapComparisonTable
@@ -173,16 +168,10 @@ export function EsapMonitoringDashboard({ onOpenSource }: EsapMonitoringDashboar
       />
 
       {/* Data Coverage & Completeness Grid */}
-      <EsapDataCoverageGrid
-        allActions={allScopedActions}
-        filters={filters}
-      />
+      <EsapDataCoverageGrid allActions={allScopedActions} filters={filters} />
 
       {/* Source Issues & Critical Escalations List */}
-      <EsapSourceIssuesList
-        allActions={allScopedActions}
-        onSelectAction={handleOpenDrawer}
-      />
+      <EsapSourceIssuesList allActions={allScopedActions} onSelectAction={handleOpenDrawer} />
 
       {/* Detail Drawer */}
       <EsapDetailDrawer

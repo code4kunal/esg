@@ -23,24 +23,32 @@ const USER_KEY = "voltline-user";
 const TOKEN_KEY = "token";
 
 /**
- * SiteOps / Enterprise Architecture (ea-platform) API base. Same backend the
- * rest of the app talks to; ends in `/api/v1`. Microsoft SSO and the `auth/me`
- * identity lookup both live here.
+ * SiteOps (ea-platform) — the same platform ea-voltline signs in with. Absolute
+ * URL, ends in `/api/v1`. Microsoft SSO must start on this domain (its OAuth
+ * state cookie is set there).
  */
-export const AUTH_API_BASE =
-  (import.meta.env.VITE_API_URL as string | undefined) ||
-  "https://dev-siteops-platform.transvolt.org/api/v1";
+export const SITEOPS_API_URL =
+  (import.meta.env.VITE_SITE_OPS_API_URL as string | undefined) ||
+  "https://platform-service.transvolt.in/api/v1";
+
+/**
+ * Base for browser `fetch` calls to SiteOps (`auth/me`, sites, dev login).
+ * In `vite dev` it goes through the dev-server proxy `/siteops-api` (see
+ * vite.config.ts), because SiteOps CORS does not list localhost — same approach
+ * as ea-voltline. In a deployed build it calls SiteOps directly.
+ */
+export const AUTH_API_BASE = import.meta.env.DEV ? "/siteops-api" : SITEOPS_API_URL;
 
 /**
  * Builds the Microsoft (Entra ID) sign-in URL exactly the way the ea-platform
  * backend expects: it kicks off the OAuth flow and, on success, redirects the
  * browser back to `redirectPath` with the tokens in the URL hash fragment
- * (`#access_token=…&refresh_token=…`).
+ * (`#access_token=…&refresh_token=…`). Always the absolute SiteOps URL.
  */
 export function buildMicrosoftLoginUrl(redirectPath = "/auth/callback"): string {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const callbackUrl = `${origin}${redirectPath}`;
-  return `${AUTH_API_BASE}/auth/microsoft/login?redirect_uri=${encodeURIComponent(callbackUrl)}`;
+  return `${SITEOPS_API_URL}/auth/microsoft/login?redirect_uri=${encodeURIComponent(callbackUrl)}`;
 }
 
 export function getAuthToken(): string | null {
@@ -113,6 +121,7 @@ export function clearCurrentUser(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(USER_KEY);
   window.localStorage.removeItem(TOKEN_KEY);
+  window.localStorage.removeItem("esg_api_token"); // ESG backend session (src/lib/esg-api.ts)
 }
 
 export function canAccessDataSync(user: AuthUser | null): boolean {

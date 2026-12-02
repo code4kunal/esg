@@ -20,6 +20,8 @@ from app.core.config import get_settings
 from app.db.session import get_db
 from app.routers import (
     aggregation,
+    alert_settings,
+    data_portal,
     audits,
     compliance,
     esms,
@@ -29,6 +31,17 @@ from app.routers import (
     org,
     policies,
     rbac,
+    inspection_checklist,
+    investors,
+    reports,
+    site_actions,
+    site_assurance,
+    site_imports,
+    site_findings,
+    site_monitoring,
+    site_lifecycle,
+    site_monthly,
+    site_setup,
     uploads,
     vendors,
 )
@@ -47,6 +60,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # report downloads carry their file name here
+    expose_headers=["Content-Disposition"],
 )
 
 
@@ -190,6 +205,19 @@ app.include_router(aggregation.router, prefix=API_PREFIX)
 app.include_router(policies.router, prefix=API_PREFIX)
 app.include_router(uploads.router, prefix=API_PREFIX)
 app.include_router(vendors.router, prefix=API_PREFIX)
+app.include_router(site_setup.router, prefix=API_PREFIX)
+app.include_router(site_monthly.router, prefix=API_PREFIX)
+app.include_router(alert_settings.router, prefix=API_PREFIX)
+app.include_router(site_lifecycle.router, prefix=API_PREFIX)
+app.include_router(site_actions.router, prefix=API_PREFIX)
+app.include_router(site_findings.router, prefix=API_PREFIX)
+app.include_router(site_monitoring.router, prefix=API_PREFIX)
+app.include_router(data_portal.router, prefix=API_PREFIX)
+app.include_router(site_assurance.router, prefix=API_PREFIX)
+app.include_router(site_imports.router, prefix=API_PREFIX)
+app.include_router(reports.router, prefix=API_PREFIX)
+app.include_router(investors.router, prefix=API_PREFIX)
+app.include_router(inspection_checklist.router, prefix=API_PREFIX)
 
 
 @app.get(f"{API_PREFIX}/healthz")

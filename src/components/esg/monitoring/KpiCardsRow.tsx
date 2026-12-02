@@ -1,18 +1,18 @@
-import React, { useState } from 'react';
-import { Route, Truck, Zap, Fuel, Leaf, Info } from 'lucide-react';
-import { AggregateKpis } from '@/lib/esg-site-monitoring-adapter';
-import { cn } from '@/lib/utils';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import React, { useState } from "react";
+import { Route, Truck, Zap, Fuel, Leaf, Info } from "lucide-react";
+import { AggregateKpis } from "@/lib/esg-site-monitoring-adapter";
+import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface KpiCardsRowProps {
   kpis: AggregateKpis;
-  energyUnit: 'kWh' | 'MWh';
-  onEnergyUnitToggle: (unit: 'kWh' | 'MWh') => void;
+  energyUnit: "kWh" | "MWh";
+  onEnergyUnitToggle: (unit: "kWh" | "MWh") => void;
 }
 
 export function KpiCardsRow({ kpis, energyUnit, onEnergyUnitToggle }: KpiCardsRowProps) {
-  const energyVal = energyUnit === 'kWh' ? kpis.totalEnergyKwh : kpis.totalEnergyKwh / 1000;
-  const energyLabel = energyUnit === 'kWh' ? 'kWh' : 'MWh';
+  const energyVal = energyUnit === "kWh" ? kpis.totalEnergyKwh : kpis.totalEnergyKwh / 1000;
+  const energyLabel = energyUnit === "kWh" ? "kWh" : "MWh";
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
@@ -74,7 +74,7 @@ export function KpiCardsRow({ kpis, energyUnit, onEnergyUnitToggle }: KpiCardsRo
             {/* Unit Toggle */}
             <button
               type="button"
-              onClick={() => onEnergyUnitToggle(energyUnit === 'kWh' ? 'MWh' : 'kWh')}
+              onClick={() => onEnergyUnitToggle(energyUnit === "kWh" ? "MWh" : "kWh")}
               className="inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-mono font-semibold text-muted-foreground hover:bg-muted/80 transition-colors"
               title="Toggle unit between kWh and MWh"
             >
@@ -92,7 +92,10 @@ export function KpiCardsRow({ kpis, energyUnit, onEnergyUnitToggle }: KpiCardsRo
             </span>
             <span className="text-[13px] font-semibold text-muted-foreground">{energyLabel}</span>
           </div>
-          <p className="text-[11px] text-muted-foreground mt-1 truncate" title={kpis.reportingNotes.energy}>
+          <p
+            className="text-[11px] text-muted-foreground mt-1 truncate"
+            title={kpis.reportingNotes.energy}
+          >
             {kpis.reportingNotes.energy}
           </p>
         </div>

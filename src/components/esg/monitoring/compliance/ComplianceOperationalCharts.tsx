@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 import {
   ResponsiveContainer,
   BarChart,
@@ -11,22 +11,25 @@ import {
   PieChart,
   Pie,
   Cell,
-} from 'recharts';
-import { Activity, Layers, FileBadge } from 'lucide-react';
+} from "recharts";
+import { Activity, Layers, FileBadge } from "lucide-react";
 import {
   getComplianceStatusBreakdown,
   getComplianceCategoryBreakdown,
   getComplianceProjectComparison,
   type ComplianceFilterState,
-} from '@/lib/esg-compliance-adapter';
-import { type ComplianceRecord } from '@/lib/esg-data';
+} from "@/lib/esg-compliance-adapter";
+import { type ComplianceRecord } from "@/lib/esg-data";
 
 interface ComplianceOperationalChartsProps {
   records: ComplianceRecord[];
   filters: ComplianceFilterState;
 }
 
-export function ComplianceOperationalCharts({ records, filters }: ComplianceOperationalChartsProps) {
+export function ComplianceOperationalCharts({
+  records,
+  filters,
+}: ComplianceOperationalChartsProps) {
   const statusData = getComplianceStatusBreakdown(records);
   const categoryData = getComplianceCategoryBreakdown(records);
   const projectData = getComplianceProjectComparison(records);
@@ -35,9 +38,12 @@ export function ComplianceOperationalCharts({ records, filters }: ComplianceOper
     <div className="space-y-6">
       <div className="flex items-center justify-between border-b border-border/50 pb-3">
         <div>
-          <h3 className="text-[16px] font-bold text-foreground">Compliance Status & Expiry Trends</h3>
+          <h3 className="text-[16px] font-bold text-foreground">
+            Compliance Status & Expiry Trends
+          </h3>
           <p className="text-[12px] text-muted-foreground">
-            Visual breakdown of statutory permits, site compliance items, and expiry clock distributions
+            Visual breakdown of statutory permits, site compliance items, and expiry clock
+            distributions
           </p>
         </div>
       </div>
@@ -50,7 +56,9 @@ export function ComplianceOperationalCharts({ records, filters }: ComplianceOper
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <Activity className="h-4 w-4" />
               </div>
-              <span className="text-[13.5px] font-bold text-foreground">Expiry Clock Status Breakdown</span>
+              <span className="text-[13.5px] font-bold text-foreground">
+                Expiry Clock Status Breakdown
+              </span>
             </div>
             <span className="text-[11px] text-muted-foreground">Valid, Expiring & Overdue</span>
           </div>
@@ -60,14 +68,14 @@ export function ComplianceOperationalCharts({ records, filters }: ComplianceOper
               <PieChart>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: 'var(--color-card)',
-                    borderColor: 'var(--color-border)',
-                    borderRadius: '12px',
-                    fontSize: '12px',
+                    backgroundColor: "var(--color-card)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: "12px",
+                    fontSize: "12px",
                   }}
                   formatter={(value: any, name: any) => [`${value} records`, name]}
                 />
-                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
+                <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "10px" }} />
                 <Pie
                   data={statusData}
                   cx="50%"
@@ -94,7 +102,9 @@ export function ComplianceOperationalCharts({ records, filters }: ComplianceOper
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                 <Layers className="h-4 w-4" />
               </div>
-              <span className="text-[13.5px] font-bold text-foreground">Compliance Category Breakdown</span>
+              <span className="text-[13.5px] font-bold text-foreground">
+                Compliance Category Breakdown
+              </span>
             </div>
             <span className="text-[11px] text-muted-foreground">Permits vs Site Compliance</span>
           </div>
@@ -107,12 +117,12 @@ export function ComplianceOperationalCharts({ records, filters }: ComplianceOper
                 <YAxis stroke="var(--color-muted-foreground)" fontSize={11} allowDecimals={false} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: 'var(--color-card)',
-                    borderColor: 'var(--color-border)',
-                    borderRadius: '12px',
-                    fontSize: '12px',
+                    backgroundColor: "var(--color-card)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: "12px",
+                    fontSize: "12px",
                   }}
-                  formatter={(value: any) => [`${value} items`, 'Total Records']}
+                  formatter={(value: any) => [`${value} items`, "Total Records"]}
                 />
                 <Bar dataKey="value" fill="#0ea5e9" radius={[6, 6, 0, 0]}>
                   {categoryData.map((entry, index) => (
@@ -149,16 +159,22 @@ export function ComplianceOperationalCharts({ records, filters }: ComplianceOper
               <YAxis stroke="var(--color-muted-foreground)" fontSize={11} allowDecimals={false} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: 'var(--color-card)',
-                  borderColor: 'var(--color-border)',
-                  borderRadius: '12px',
-                  fontSize: '12px',
+                  backgroundColor: "var(--color-card)",
+                  borderColor: "var(--color-border)",
+                  borderRadius: "12px",
+                  fontSize: "12px",
                 }}
               />
-              <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
+              <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "10px" }} />
               <Bar dataKey="valid" name="Valid" fill="#10b981" stackId="p" />
               <Bar dataKey="expiring" name="Expiring Soon" fill="#f59e0b" stackId="p" />
-              <Bar dataKey="overdue" name="Overdue" fill="#ef4444" radius={[4, 4, 0, 0]} stackId="p" />
+              <Bar
+                dataKey="overdue"
+                name="Overdue"
+                fill="#ef4444"
+                radius={[4, 4, 0, 0]}
+                stackId="p"
+              />
             </BarChart>
           </ResponsiveContainer>
         </div>

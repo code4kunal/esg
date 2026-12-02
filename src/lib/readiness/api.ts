@@ -1,34 +1,19 @@
 // src/lib/readiness/api.ts
-const API_BASE =
-  import.meta.env.VITE_API_URL || "https://dev-siteops-platform.transvolt.org/api/v1";
+import { AUTH_API_BASE } from "../auth";
 
+// SiteOps base (dev: via the /siteops-api proxy; see src/lib/auth.ts).
+const API_BASE = AUTH_API_BASE;
+
+/**
+ * The SiteOps token from Microsoft sign-in (/auth/callback) or the dev bypass.
+ * The earlier fallback that auto-logged into SiteOps with a hardcoded admin
+ * username/password was removed: credentials must never live in frontend code,
+ * and SiteOps is now the shared platform (platform-service). No token → the
+ * caller gets a 401 and the user signs in again.
+ */
 async function getAuthToken(): Promise<string | null> {
   if (typeof window === "undefined") return null;
-  let token = localStorage.getItem("token");
-  if (token) return token;
-
-  try {
-    const formData = new URLSearchParams();
-    formData.append("username", "admin");
-    formData.append("password", "admin123");
-
-    const res = await fetch(`${API_BASE}/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: formData,
-    });
-    if (res.ok) {
-      const json = await res.json();
-      const token = json.data?.access_token || json.access_token;
-      if (token) {
-        localStorage.setItem("token", token);
-        return token;
-      }
-    }
-  } catch (e) {
-    console.error("Auto-login failed", e);
-  }
-  return null;
+  return localStorage.getItem("token");
 }
 
 async function fetchApi(endpoint: string, options: RequestInit = {}) {
@@ -141,16 +126,38 @@ export interface SiteDropdownItem {
 
 // --- API Functions ---
 
+/**
+ * Every page of /onboarding/sites. SiteOps caps page_size (100), so a single
+ * call silently drops sites once there are more than that — walk the pages
+ * until the reported total is reached (or a page comes back short).
+ */
+async function fetchAllSiteRows(): Promise<any[]> {
+  const PAGE_SIZE = 100;
+  const MAX_PAGES = 50; // safety stop
+  const rows: any[] = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const res = await fetchApi(`/onboarding/sites?page=${page}&page_size=${PAGE_SIZE}`);
+    const data: any[] = res?.data || [];
+    rows.push(...data);
+    const p = res?.pagination;
+    const totalPages =
+      p?.total_pages ?? (p?.total_items ? Math.ceil(p.total_items / PAGE_SIZE) : undefined);
+    if (data.length < PAGE_SIZE || (totalPages !== undefined && page >= totalPages)) break;
+  }
+  return rows;
+}
+
 export async function fetchSitesDropdown(): Promise<SiteDropdownItem[]> {
-  const [listRes, dropRes] = await Promise.all([
-    fetchApi("/onboarding/sites?pagination=false&page_size=100"),
-    fetchApi("/onboarding/sites/dropdown"),
+  const [listRows, dropRes] = await Promise.all([
+    fetchAllSiteRows(),
+    fetchApi("/onboarding/sites/dropdown").catch(() => ({ data: [] })),
   ]);
 
-  const dropdownSites = dropRes.data || [];
+  const dropdownSites: any[] = dropRes?.data || [];
+  const dropById = new Map(dropdownSites.map((d) => [String(d.id), d]));
 
-  return (listRes.data || []).map((site: any) => {
-    const dropItem = dropdownSites.find((d: any) => d.id === site.id);
+  const out: SiteDropdownItem[] = listRows.map((site: any) => {
+    const dropItem = dropById.get(String(site.id));
     return {
       id: site.id,
       name: site.name,
@@ -162,6 +169,83 @@ export async function fetchSitesDropdown(): Promise<SiteDropdownItem[]> {
       project_name: site.project_name,
     };
   });
+
+  // Sites the dropdown knows about but the list did not return — keep them too.
+  const seen = new Set(out.map((s) => String(s.id)));
+  for (const d of dropdownSites) {
+    if (seen.has(String(d.id))) continue;
+    out.push({
+      id: d.id,
+      name: d.name ?? d.label ?? String(d.id),
+      code: d.code ?? "",
+      location: d.location,
+      is_active: d.is_active,
+      site_type: d.site_type || "—",
+      project_id: d.project_id,
+      project_name: d.project_name,
+    });
+  }
+  return out;
+}
+
+/** A SiteOps user, as GET /users/ returns it (fields beyond these vary). */
+export interface SiteOpsUserItem {
+  id: string;
+  full_name: string;
+  employee_code?: string;
+  email?: string;
+  role?: string;
+}
+
+/**
+ * Active SiteOps users — same call SiteOps' own Users screen makes
+ * (ea-platform src/API/UserApi.js). `siteId` limits to users mapped to that
+ * site; `search` matches name / code on the server.
+ */
+export async function fetchSiteOpsUsers(
+  opts: { siteId?: string; search?: string } = {},
+): Promise<SiteOpsUserItem[]> {
+  const params = new URLSearchParams({ is_active: "true", pagination: "false" });
+  if (opts.siteId) params.append("site_id", opts.siteId);
+  if (opts.search) params.append("search", opts.search);
+  const res = await fetchApi(`/users/?${params.toString()}`);
+  const rows: any[] = Array.isArray(res?.data) ? res.data : (res?.data?.items ?? []);
+  return rows
+    .filter((u) => u && u.id !== undefined && u.id !== null)
+    .map((u) => {
+      const role = Array.isArray(u.roles)
+        ? u.roles
+            .map((r: any) => (typeof r === "string" ? r : r?.name))
+            .filter(Boolean)
+            .join(", ")
+        : (u.role_name ?? u.role ?? undefined);
+      return {
+        id: String(u.id),
+        full_name:
+          u.full_name ||
+          [u.first_name, u.last_name].filter(Boolean).join(" ") ||
+          u.username ||
+          String(u.id),
+        employee_code: u.employee_code || undefined,
+        email: u.email || undefined,
+        role: role || undefined,
+      };
+    });
+}
+
+/** A node of SiteOps' Organisation → Company → Project → Site tree. */
+export interface SiteTreeNode {
+  label: string;
+  value: string | number;
+  type?: string; // "site" for leaves; parents carry their level (organisation/company/project)
+  id?: string | number;
+  children?: SiteTreeNode[];
+}
+
+/** SiteOps hierarchy (same call SiteOps' own Create User screen makes). */
+export async function fetchSiteTree(): Promise<SiteTreeNode[]> {
+  const res = await fetchApi("/onboarding/sites/tree?is_active=true");
+  return res?.data?.tree ?? [];
 }
 
 export async function fetchChecklistItems(): Promise<{

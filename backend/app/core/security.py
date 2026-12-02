@@ -74,6 +74,12 @@ class Principal:
     display_name: str
     role: str
     entity_scope: uuid.UUID | None
+    # Permission keys from access roles (SCHEMA_0002_sites.sql). New code checks
+    # these via require_permission(), never role names.
+    permissions: frozenset[str] = frozenset()
+
+    def can(self, permission: str) -> bool:
+        return permission in self.permissions
 
 
 async def get_current_principal(
@@ -140,7 +146,44 @@ async def get_current_principal(
         display_name=user_row["display_name"],
         role=role_row["role"],
         entity_scope=role_row["entity_scope"],
+        permissions=await load_permissions(session, user_id, role_row["role"]),
     )
+
+
+async def load_permissions(
+    session: AsyncSession, user_id: uuid.UUID, legacy_role: str
+) -> frozenset[str]:
+    """Union of the permission keys of every active access role the user holds.
+    A legacy `user_roles.role = 'admin'` keeps full access during the move to
+    permission keys, so existing admin accounts are not locked out."""
+    if legacy_role == "admin":
+        sql = "SELECT key FROM access_permissions"
+    else:
+        sql = (
+            "SELECT DISTINCT rp.permission_key AS key "
+            "FROM user_access_roles uar "
+            "JOIN access_roles r ON r.id = uar.role_id AND r.active "
+            "JOIN access_role_permissions rp ON rp.role_id = r.id "
+            "WHERE uar.user_id = :id"
+        )
+    rows = (await session.execute(text(sql), {"id": user_id})).scalars().all()
+    return frozenset(rows)
+
+
+def require_permission(permission: str):
+    """Dependency factory: 403 unless the caller holds `permission`."""
+
+    async def _dependency(
+        principal: Annotated[Principal, Depends(get_current_principal)],
+    ) -> Principal:
+        if not principal.can(permission):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                f"missing permission '{permission}'",
+            )
+        return principal
+
+    return _dependency
 
 
 def require_roles(*roles: str):

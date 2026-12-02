@@ -1,10 +1,10 @@
-import React from 'react';
-import { ShieldCheck, UserCheck, CheckCircle2, AlertTriangle, Clock } from 'lucide-react';
+import React from "react";
+import { ShieldCheck, UserCheck, CheckCircle2, AlertTriangle, Clock } from "lucide-react";
 import {
   getComplianceAuthorityBreakdown,
   type ComplianceFilterState,
-} from '@/lib/esg-compliance-adapter';
-import { personById, recordState, type ComplianceRecord } from '@/lib/esg-data';
+} from "@/lib/esg-compliance-adapter";
+import { personById, recordState, type ComplianceRecord } from "@/lib/esg-data";
 
 interface ComplianceRiskChartsProps {
   records: ComplianceRecord[];
@@ -15,18 +15,21 @@ export function ComplianceRiskCharts({ records, filters }: ComplianceRiskChartsP
   const authorityRows = getComplianceAuthorityBreakdown(records);
 
   // Group records by owner
-  const ownerMap: Record<string, { name: string; role: string; total: number; valid: number; expiring: number; overdue: number }> = {};
+  const ownerMap: Record<
+    string,
+    { name: string; role: string; total: number; valid: number; expiring: number; overdue: number }
+  > = {};
   for (const r of records) {
     const owner = personById(r.ownerId);
     const name = owner?.name ?? r.ownerId;
-    const role = owner?.role ?? 'Owner';
+    const role = owner?.role ?? "Owner";
     if (!ownerMap[r.ownerId]) {
       ownerMap[r.ownerId] = { name, role, total: 0, valid: 0, expiring: 0, overdue: 0 };
     }
     ownerMap[r.ownerId].total++;
     const st = recordState(r);
-    if (st === 'valid') ownerMap[r.ownerId].valid++;
-    else if (st === 'expiring') ownerMap[r.ownerId].expiring++;
+    if (st === "valid") ownerMap[r.ownerId].valid++;
+    else if (st === "expiring") ownerMap[r.ownerId].expiring++;
     else ownerMap[r.ownerId].overdue++;
   }
   const ownerRows = Object.values(ownerMap).sort((a, b) => b.total - a.total);
@@ -36,7 +39,9 @@ export function ComplianceRiskCharts({ records, filters }: ComplianceRiskChartsP
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-3">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="text-[16px] font-bold text-foreground">Regulator & Accountability Matrix</h3>
+            <h3 className="text-[16px] font-bold text-foreground">
+              Regulator & Accountability Matrix
+            </h3>
             <span className="inline-flex rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
               Statutory Regulators
             </span>
@@ -57,7 +62,9 @@ export function ComplianceRiskCharts({ records, filters }: ComplianceRiskChartsP
               </div>
               <span className="text-[13.5px] font-bold text-foreground">Statutory Regulators</span>
             </div>
-            <span className="text-[11px] text-muted-foreground">{authorityRows.length} Authorities</span>
+            <span className="text-[11px] text-muted-foreground">
+              {authorityRows.length} Authorities
+            </span>
           </div>
 
           <div className="space-y-2.5 pt-1 max-h-[320px] overflow-y-auto pr-1">
@@ -73,8 +80,14 @@ export function ComplianceRiskCharts({ records, filters }: ComplianceRiskChartsP
 
                 <div className="flex items-center gap-2 text-[10.5px] font-medium pt-1">
                   <span className="text-emerald-600 dark:text-emerald-400">{auth.valid} valid</span>
-                  {auth.expiring > 0 && <span className="text-amber-600 dark:text-amber-400">{auth.expiring} expiring</span>}
-                  {auth.overdue > 0 && <span className="text-destructive font-bold">{auth.overdue} overdue</span>}
+                  {auth.expiring > 0 && (
+                    <span className="text-amber-600 dark:text-amber-400">
+                      {auth.expiring} expiring
+                    </span>
+                  )}
+                  {auth.overdue > 0 && (
+                    <span className="text-destructive font-bold">{auth.overdue} overdue</span>
+                  )}
                 </div>
               </div>
             ))}
@@ -92,7 +105,9 @@ export function ComplianceRiskCharts({ records, filters }: ComplianceRiskChartsP
                 Compliance Owner Workload & Health Score
               </span>
             </div>
-            <span className="text-[11px] text-muted-foreground">{ownerRows.length} active owners</span>
+            <span className="text-[11px] text-muted-foreground">
+              {ownerRows.length} active owners
+            </span>
           </div>
 
           <div className="space-y-3 pt-1">
@@ -104,8 +119,12 @@ export function ComplianceRiskCharts({ records, filters }: ComplianceRiskChartsP
                   className="rounded-xl border border-border/50 bg-muted/20 p-3 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div className="min-w-[160px]">
-                    <span className="text-[13px] font-semibold text-foreground block">{o.name}</span>
-                    <span className="text-[11px] text-muted-foreground">{o.role} · {o.total} items</span>
+                    <span className="text-[13px] font-semibold text-foreground block">
+                      {o.name}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {o.role} · {o.total} items
+                    </span>
                   </div>
 
                   <div className="flex-1 min-w-[140px] space-y-1">

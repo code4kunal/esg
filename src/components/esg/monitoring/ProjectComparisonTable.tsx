@@ -1,18 +1,25 @@
-import React, { useState, useMemo } from 'react';
-import { Search, Eye, ArrowUpDown, AlertCircle, Info, ExternalLink } from 'lucide-react';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import React, { useState, useMemo } from "react";
+import { Search, Eye, ArrowUpDown, AlertCircle, Info, ExternalLink } from "lucide-react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import {
   getProjectComparisonRows,
   ProjectComparisonRow,
   FilterState,
-} from '@/lib/esg-site-monitoring-adapter';
-import { cn } from '@/lib/utils';
+} from "@/lib/esg-site-monitoring-adapter";
+import { cn } from "@/lib/utils";
 
 interface ProjectComparisonTableProps {
   filters: FilterState;
-  energyUnit: 'kWh' | 'MWh';
+  energyUnit: "kWh" | "MWh";
   onSelectProjectDetails: (projectId: string) => void;
 }
 
@@ -21,8 +28,8 @@ export function ProjectComparisonTable({
   energyUnit,
   onSelectProjectDetails,
 }: ProjectComparisonTableProps) {
-  const [search, setSearch] = useState('');
-  const [sortField, setSortField] = useState<keyof ProjectComparisonRow>('name');
+  const [search, setSearch] = useState("");
+  const [sortField, setSortField] = useState<keyof ProjectComparisonRow>("name");
   const [sortAsc, setSortAsc] = useState(true);
 
   const rows = getProjectComparisonRows(filters);
@@ -42,7 +49,7 @@ export function ProjectComparisonTable({
       .sort((a: any, b: any) => {
         const valA = a[sortField] ?? -Infinity;
         const valB = b[sortField] ?? -Infinity;
-        if (typeof valA === 'string' && typeof valB === 'string') {
+        if (typeof valA === "string" && typeof valB === "string") {
           return sortAsc ? valA.localeCompare(valB) : valB.localeCompare(valA);
         }
         return sortAsc ? valA - valB : valB - valA;
@@ -85,7 +92,8 @@ export function ProjectComparisonTable({
         <div className="flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-2.5 text-[12px] text-amber-700 dark:text-amber-300">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>
-            <strong>Note:</strong> Some projects started at different dates or have distinct active reporting periods. Range details are shown under "Reporting Period".
+            <strong>Note:</strong> Some projects started at different dates or have distinct active
+            reporting periods. Range details are shown under "Reporting Period".
           </span>
         </div>
       )}
@@ -97,7 +105,7 @@ export function ProjectComparisonTable({
               <TableRow className="border-b border-border/60 bg-muted/30 text-[11px] uppercase tracking-wider text-muted-foreground">
                 <TableHead
                   className="px-5 py-3.5 font-semibold cursor-pointer hover:text-foreground"
-                  onClick={() => toggleSort('name')}
+                  onClick={() => toggleSort("name")}
                 >
                   <div className="flex items-center gap-1">
                     Project <ArrowUpDown className="h-3 w-3" />
@@ -108,7 +116,7 @@ export function ProjectComparisonTable({
                 <TableHead className="px-4 py-3.5 font-semibold">Biz</TableHead>
                 <TableHead
                   className="px-4 py-3.5 font-semibold text-right cursor-pointer hover:text-foreground"
-                  onClick={() => toggleSort('latestVehicles')}
+                  onClick={() => toggleSort("latestVehicles")}
                 >
                   <div className="flex items-center justify-end gap-1">
                     Active Vehicles <ArrowUpDown className="h-3 w-3" />
@@ -116,7 +124,7 @@ export function ProjectComparisonTable({
                 </TableHead>
                 <TableHead
                   className="px-4 py-3.5 font-semibold text-right cursor-pointer hover:text-foreground"
-                  onClick={() => toggleSort('distanceKm')}
+                  onClick={() => toggleSort("distanceKm")}
                 >
                   <div className="flex items-center justify-end gap-1">
                     Distance (km) <ArrowUpDown className="h-3 w-3" />
@@ -124,7 +132,7 @@ export function ProjectComparisonTable({
                 </TableHead>
                 <TableHead
                   className="px-4 py-3.5 font-semibold text-right cursor-pointer hover:text-foreground"
-                  onClick={() => toggleSort('energyKwh')}
+                  onClick={() => toggleSort("energyKwh")}
                 >
                   <div className="flex items-center justify-end gap-1">
                     Energy ({energyUnit}) <ArrowUpDown className="h-3 w-3" />
@@ -132,7 +140,7 @@ export function ProjectComparisonTable({
                 </TableHead>
                 <TableHead
                   className="px-4 py-3.5 font-semibold text-right cursor-pointer hover:text-foreground"
-                  onClick={() => toggleSort('co2t')}
+                  onClick={() => toggleSort("co2t")}
                 >
                   <div className="flex items-center justify-end gap-1">
                     Est. CO2 (t) <ArrowUpDown className="h-3 w-3" />
@@ -147,16 +155,16 @@ export function ProjectComparisonTable({
                 const energyDisplayVal =
                   r.energyKwh != null
                     ? Math.round(
-                        energyUnit === 'kWh' ? r.energyKwh : r.energyKwh / 1000
+                        energyUnit === "kWh" ? r.energyKwh : r.energyKwh / 1000,
                       ).toLocaleString()
-                    : 'No data';
+                    : "No data";
 
                 return (
                   <TableRow
                     key={r.id}
                     className={cn(
-                      'hover:bg-muted/15 transition-colors',
-                      !r.hasMonthlyData && 'opacity-65 bg-muted/10'
+                      "hover:bg-muted/15 transition-colors",
+                      !r.hasMonthlyData && "opacity-65 bg-muted/10",
                     )}
                   >
                     {/* Project Name */}
@@ -185,10 +193,10 @@ export function ProjectComparisonTable({
                     <TableCell className="px-4 py-3.5">
                       <span
                         className={cn(
-                          'inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold',
-                          r.businessType === 'B2G'
-                            ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                            : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                          "inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold",
+                          r.businessType === "B2G"
+                            ? "bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                            : "bg-amber-500/10 text-amber-600 dark:text-amber-400",
                         )}
                       >
                         {r.businessType}
@@ -211,7 +219,7 @@ export function ProjectComparisonTable({
 
                     {/* Distance */}
                     <TableCell className="px-4 py-3.5 text-right num font-semibold text-foreground">
-                      {r.distanceKm != null ? Math.round(r.distanceKm).toLocaleString() : 'No data'}
+                      {r.distanceKm != null ? Math.round(r.distanceKm).toLocaleString() : "No data"}
                     </TableCell>
 
                     {/* Energy */}
@@ -225,7 +233,7 @@ export function ProjectComparisonTable({
 
                     {/* CO2 */}
                     <TableCell className="px-4 py-3.5 text-right num font-semibold text-emerald-600 dark:text-emerald-400">
-                      {r.co2t != null ? Math.round(r.co2t).toLocaleString() : '—'}
+                      {r.co2t != null ? Math.round(r.co2t).toLocaleString() : "—"}
                     </TableCell>
 
                     {/* Reporting Period */}
@@ -243,7 +251,9 @@ export function ProjectComparisonTable({
                           )}
                         </div>
                       ) : (
-                        <span className="text-[11px] text-muted-foreground italic">No monthly records</span>
+                        <span className="text-[11px] text-muted-foreground italic">
+                          No monthly records
+                        </span>
                       )}
                     </TableCell>
 

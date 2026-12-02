@@ -1,10 +1,10 @@
-import React from 'react';
-import { FileSearch, Clock, AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react';
-import { type EsapKpiStats } from '@/lib/esg-esap-adapter';
+import React from "react";
+import { FileSearch, Clock, AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
+import { type EsapKpiStats } from "@/lib/esg-esap-adapter";
 
 interface EsapKpiCardsRowProps {
   kpis: EsapKpiStats;
-  onFilterClick?: (status: 'all' | 'open' | 'overdue' | 'closed') => void;
+  onFilterClick?: (status: "all" | "open" | "overdue" | "closed") => void;
 }
 
 export function EsapKpiCardsRow({ kpis, onFilterClick }: EsapKpiCardsRowProps) {
@@ -13,7 +13,7 @@ export function EsapKpiCardsRow({ kpis, onFilterClick }: EsapKpiCardsRowProps) {
       {/* 1. Total ESAP Actions */}
       <button
         type="button"
-        onClick={() => onFilterClick?.('all')}
+        onClick={() => onFilterClick?.("all")}
         className="rounded-2xl border border-border/60 bg-card p-5 shadow-elevated space-y-2 flex flex-col justify-between text-left transition-all hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
       >
         <div className="flex items-center justify-between text-muted-foreground w-full">
@@ -40,7 +40,7 @@ export function EsapKpiCardsRow({ kpis, onFilterClick }: EsapKpiCardsRowProps) {
       {/* 2. Open Actions */}
       <button
         type="button"
-        onClick={() => onFilterClick?.('open')}
+        onClick={() => onFilterClick?.("open")}
         className="rounded-2xl border border-border/60 bg-card p-5 shadow-elevated space-y-2 flex flex-col justify-between text-left transition-all hover:border-blue-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
       >
         <div className="flex items-center justify-between text-muted-foreground w-full">
@@ -67,7 +67,7 @@ export function EsapKpiCardsRow({ kpis, onFilterClick }: EsapKpiCardsRowProps) {
       {/* 3. Overdue Actions */}
       <button
         type="button"
-        onClick={() => onFilterClick?.('overdue')}
+        onClick={() => onFilterClick?.("overdue")}
         className="rounded-2xl border border-border/60 bg-card p-5 shadow-elevated space-y-2 flex flex-col justify-between text-left transition-all hover:border-destructive/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
       >
         <div className="flex items-center justify-between text-muted-foreground w-full">
@@ -94,7 +94,7 @@ export function EsapKpiCardsRow({ kpis, onFilterClick }: EsapKpiCardsRowProps) {
       {/* 4. Closed Actions */}
       <button
         type="button"
-        onClick={() => onFilterClick?.('closed')}
+        onClick={() => onFilterClick?.("closed")}
         className="rounded-2xl border border-border/60 bg-card p-5 shadow-elevated space-y-2 flex flex-col justify-between text-left transition-all hover:border-emerald-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
       >
         <div className="flex items-center justify-between text-muted-foreground w-full">

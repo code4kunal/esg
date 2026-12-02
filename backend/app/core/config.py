@@ -22,6 +22,13 @@ class Settings(BaseSettings):
     EA_PLATFORM_BASE_URL: str
     CORS_ORIGINS: str = "http://localhost:3000"
 
+    # Plan decision (2026-11-18): anyone given ESG access in SiteOps is an ESG
+    # Admin in Phase 1. When true, /auth/microsoft/exchange creates the ESG
+    # account (Admin) on first sign-in instead of returning 404. Off by default:
+    # SiteOps does not yet expose an "ESG access" flag, so turning this on lets
+    # ANY SiteOps user in — keep it for local/dev until that flag exists.
+    ESG_AUTO_PROVISION_ADMIN: bool = False
+
     # SPEC.md §5.8a — presigned S3-compatible uploads. S3_ENDPOINT_URL unset
     # means real AWS; set it to point at LocalStack/MinIO otherwise.
     # S3_ACCESS_KEY_ID/S3_SECRET_ACCESS_KEY are OPTIONAL and default to None —
@@ -32,6 +39,11 @@ class Settings(BaseSettings):
     # one). Tests and LocalStack set these explicitly since there's no
     # "ambient AWS CLI" inside a CI/test container.
     S3_ENDPOINT_URL: str | None = None
+    # Address the BACKEND uses for its own S3 calls (checking an upload landed).
+    # Presigned URLs keep S3_ENDPOINT_URL because the browser must reach them;
+    # in Docker the backend reaches LocalStack at http://localstack:4566.
+    # Unset = same as S3_ENDPOINT_URL (tests, production S3).
+    S3_INTERNAL_ENDPOINT_URL: str | None = None
     S3_BUCKET: str
     S3_ACCESS_KEY_ID: str | None = None
     S3_SECRET_ACCESS_KEY: str | None = None
