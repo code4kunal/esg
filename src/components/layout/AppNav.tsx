@@ -33,10 +33,13 @@ export function AppNav() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/50 glass">
-      <div className="mx-auto flex h-[4.25rem] max-w-[1600px] items-center gap-3 px-4 lg:px-6">
+      <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-4 lg:px-6">
         <Link
           to="/esg"
-          className="group flex shrink-0 items-center gap-3"
+          className={cn(
+            "group flex shrink-0 items-center gap-3",
+            (path === "/esg" || path.startsWith("/esg/")) && "lg:hidden",
+          )}
           aria-label="Transvolt ESG home"
         >
           <TransvoltLogo className="h-[18px] transition-opacity group-hover:opacity-80" />
@@ -128,7 +131,7 @@ export function PageShell({
 
       <div className="relative z-[1]">
         <AppNav />
-        <main className="mx-auto max-w-[1600px] space-y-8 px-6 py-8">
+        <main className={`mx-auto max-w-[1600px] space-y-8 px-6 ${bare ? "py-4" : "py-8"}`}>
           {!bare && (
             <section className="flex flex-wrap items-end justify-between gap-5">
               <div className="max-w-2xl">

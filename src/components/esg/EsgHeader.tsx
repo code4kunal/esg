@@ -414,9 +414,35 @@ export function EsgHeader({ area }: { area: string }) {
     ? AREAS.filter((a) => roleConfig.tabs.includes(a.key))
     : NEW_ESG_AREAS.filter((a) => access.loading || canOpenArea(access, a.key));
 
+  const areaLabel = allowedAreas.find((a) => a.key === area)?.label || area;
+
   return (
     <div className="space-y-4">
-      {hasHistory && goBack && (
+      {/* New module: one slim breadcrumb line (the sidebar is the navigation). */}
+      {!SHOW_LEGACY_ESG && (
+        <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+          {hasHistory && goBack && (
+            <button
+              type="button"
+              onClick={goBack}
+              aria-label="Go back"
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-border/60 bg-card/60 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <span>ESG Compliance</span>
+          <span aria-hidden>/</span>
+          <span className="font-medium text-foreground">{areaLabel}</span>
+          {sub && getPageTitle(area, sub) !== areaLabel && (
+            <>
+              <span aria-hidden>/</span>
+              <span className="truncate">{getPageTitle(area, sub)}</span>
+            </>
+          )}
+        </div>
+      )}
+      {SHOW_LEGACY_ESG && hasHistory && goBack && (
         <div className="flex items-center gap-3 border-b border-border/40 pb-3 mb-1">
           <button
             onClick={goBack}
@@ -451,14 +477,17 @@ export function EsgHeader({ area }: { area: string }) {
         </div>
       )}
 
-      <Segmented
-        ariaLabel="ESG areas"
-        size="md"
-        value={area}
-        onChange={goto}
-        className="w-full [&>button]:flex-1"
-        options={allowedAreas.map((a) => ({ key: a.key, label: a.label }))}
-      />
+      {/* New module: the sidebar (EsgSideNav) replaces this strip on desktop. */}
+      <div className={SHOW_LEGACY_ESG ? undefined : "lg:hidden"}>
+        <Segmented
+          ariaLabel="ESG areas"
+          size="md"
+          value={area}
+          onChange={goto}
+          className="w-full [&>button]:flex-1"
+          options={allowedAreas.map((a) => ({ key: a.key, label: a.label }))}
+        />
+      </div>
     </div>
   );
 }

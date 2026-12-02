@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Globe } from "lucide-react";
 import { PageShell } from "@/components/layout/AppNav";
 import { EsgHeader } from "@/components/esg/EsgHeader";
+import { EsgSideNav } from "@/components/esg/EsgSideNav";
 import { EsmsTab } from "@/components/esg/EsmsTab";
 import { MastersTab } from "@/components/esg/MastersTab";
 import { OverviewTab } from "@/components/esg/OverviewTab";
@@ -53,19 +54,6 @@ const isRecordLink = (sub: string) =>
   sub.includes(":") || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sub);
 
 /** Areas that follow the ESG-wide Project / Site / FY filter. */
-/** One line under the page title, per area (new ESG module). */
-const AREA_INTRO: Record<string, string> = {
-  masters: "The compliance library, inspection checklist, owners and investors.",
-  sites: "Add SiteOps sites to ESG as Greenfield or Brownfield and track each site's checklist.",
-  lifecycle: "Screening, ESDD / ESIA, risk category and the action plan for each site.",
-  monitoring: "Site inspections, permits, training and biannual reviews.",
-  portal: "The monthly ESG data book: enter, review and approve each site's indicators.",
-  tasks: "Open ESG work across sites, by due date.",
-  review: "Documents and monthly data waiting for approval.",
-  overview: "Compliance, data and open actions for the sites in your filter.",
-  reports: "AMR, BRSR and month-wise reports from submitted data.",
-};
-
 const FILTERED_AREAS = new Set(["overview", "monitoring", "portal", "tasks", "review", "reports"]);
 
 type EsgSearch = { area?: string; sub?: string; record?: string };
@@ -498,46 +486,45 @@ function EsgPage() {
           )
         }
       >
-        <div className="space-y-6">
-          {!SHOW_LEGACY_ESG && (
-            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <h1 className="font-display text-[22px] font-semibold tracking-tight">
-                ESG <span className="text-gradient-brand">Compliance</span>
-              </h1>
-              {AREA_INTRO[area] && (
-                <p className="text-[13px] text-muted-foreground">{AREA_INTRO[area]}</p>
-              )}
-            </div>
-          )}
-          <EsgHeader area={area} />
-          {!SHOW_LEGACY_ESG && FILTERED_AREAS.has(area) && <EsgFilterBar />}
-          {/* Tab switches blur-crossfade; the audience lens fades so the curated
+        <div
+          className={
+            SHOW_LEGACY_ESG
+              ? ""
+              : "lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-6"
+          }
+        >
+          {!SHOW_LEGACY_ESG && <EsgSideNav area={area} />}
+          <div className="min-w-0 space-y-5">
+            <EsgHeader area={area} />
+            {!SHOW_LEGACY_ESG && FILTERED_AREAS.has(area) && <EsgFilterBar />}
+            {/* Tab switches blur-crossfade; the audience lens fades so the curated
               swap reads as a deliberate mode change, not a reload. */}
-          <motion.div
-            key={area}
-            initial={reduce ? false : { opacity: 0.35, filter: "blur(3px)" }}
-            animate={{ opacity: 1, filter: "blur(0px)" }}
-            transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-          >
             <motion.div
-              key={audience}
-              initial={reduce ? false : { opacity: 0, filter: "blur(2px)" }}
+              key={area}
+              initial={reduce ? false : { opacity: 0.35, filter: "blur(3px)" }}
               animate={{ opacity: 1, filter: "blur(0px)" }}
-              transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+              transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
             >
-              {external ? (
-                <div className="rounded-2xl border border-dashed border-border/80 p-3 sm:p-4">
-                  <div className="mb-3 flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                    <Globe className="h-3.5 w-3.5" aria-hidden />
-                    External view — curated · non-compliance is withheld here but never internally
+              <motion.div
+                key={audience}
+                initial={reduce ? false : { opacity: 0, filter: "blur(2px)" }}
+                animate={{ opacity: 1, filter: "blur(0px)" }}
+                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+              >
+                {external ? (
+                  <div className="rounded-2xl border border-dashed border-border/80 p-3 sm:p-4">
+                    <div className="mb-3 flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                      <Globe className="h-3.5 w-3.5" aria-hidden />
+                      External view — curated · non-compliance is withheld here but never internally
+                    </div>
+                    {body}
                   </div>
-                  {body}
-                </div>
-              ) : (
-                body
-              )}
+                ) : (
+                  body
+                )}
+              </motion.div>
             </motion.div>
-          </motion.div>
+          </div>
         </div>
         {activeRecord && <RecordDrawer record={activeRecord} onClose={closeDrawer} />}
       </PageShell>
