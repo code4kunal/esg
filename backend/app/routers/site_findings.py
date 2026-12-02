@@ -217,7 +217,9 @@ async def all_findings(session: Db, principal: Can_site_view):
     """The risk register across all active sites."""
     return {
         "findings": await findings_json(
-            session, "site_id IN (SELECT id FROM esg_sites WHERE active)", {}
+            session,
+            "site_id IN (SELECT id FROM esg_sites WHERE active AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[]))))",
+            {"allowed": principal.site_filter()},
         )
     }
 

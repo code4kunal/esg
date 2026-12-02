@@ -461,7 +461,12 @@ async def list_imports(
     site_id: Annotated[uuid.UUID | None, Query(alias="siteId")] = None,
     kind: Annotated[str | None, Query()] = None,
 ):
-    where, params = ["true"], {}
+    where, params = (
+        [
+            "(CAST(:allowed AS uuid[]) IS NULL OR i.site_id = ANY(CAST(:allowed AS uuid[])))"
+        ],
+        {"allowed": principal.site_filter()},
+    )
     if site_id:
         where.append("i.site_id = :s")
         params["s"] = site_id
@@ -655,7 +660,9 @@ async def undo_import(import_id: uuid.UUID, session: Db, principal: Can_edit):
             "(by hand or by a later import)"
         )
     if changed_later["se"]:
-        kept.append(f"{changed_later['se']} SE tracker row(s) kept — changed after this import")
+        kept.append(
+            f"{changed_later['se']} SE tracker row(s) kept — changed after this import"
+        )
     note = (
         f"Removed {len(ev)} register rows, {len(ins)} inspection(s), {removed_findings} finding(s), "
         f"{months_removed} month(s); restored {months_restored} month(s) and {se_restored} "

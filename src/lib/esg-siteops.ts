@@ -6,9 +6,9 @@
  * profile by SiteOps site id; a site's company comes from SiteOps, it is never
  * typed into ESG. Screens call this hook, never the API directly.
  *
- * When SiteOps cannot be reached (offline, no access, CORS), the hook falls
- * back to a small sample list and says so via `source: "sample"` — the screen
- * must show that, so nobody onboards a sample site thinking it is real.
+ * When SiteOps cannot be reached (offline, no access, CORS), the list is empty
+ * and `error` says why — there is no sample fallback, so nobody can onboard a
+ * made-up site.
  */
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -18,7 +18,6 @@ import {
   type SiteDropdownItem,
   type SiteTreeNode,
 } from "./readiness/api";
-import { PEOPLE } from "./esg-data";
 
 export type SiteOpsSite = {
   id: string;
@@ -35,59 +34,7 @@ export type SiteOpsSite = {
   active: boolean;
 };
 
-export type SiteOpsSource = "siteops" | "sample";
-
-const ORG = { organisationRef: "org:sample", organisationName: "Transvolt" };
-const MBMT = { companyId: "mbmt", companyName: "MBMT", ...ORG };
-const SILVASSA = { companyId: "silvassa", companyName: "Silvassa", ...ORG };
-
-const SAMPLE_SITES: SiteOpsSite[] = [
-  {
-    id: "sample-bhayandar",
-    code: "BHY-01",
-    name: "Bhayandar Depot",
-    location: "Mira-Bhayandar, Maharashtra",
-    projectName: "MBMT",
-    ...MBMT,
-    active: true,
-  },
-  {
-    id: "sample-kashimira",
-    code: "KSM-01",
-    name: "Kashimira Depot",
-    location: "Mira-Bhayandar, Maharashtra",
-    projectName: "MBMT",
-    ...MBMT,
-    active: true,
-  },
-  {
-    id: "sample-silvassa-depot",
-    code: "SLV-01",
-    name: "Silvassa Depot",
-    location: "Silvassa, Dadra & Nagar Haveli",
-    projectName: "Silvassa",
-    ...SILVASSA,
-    active: true,
-  },
-  {
-    id: "sample-ulhasnagar",
-    code: "ULH-01",
-    name: "Ulhasnagar Depot",
-    location: "Ulhasnagar, Maharashtra",
-    projectName: "MBMT",
-    ...MBMT,
-    active: true,
-  },
-  {
-    id: "sample-thane-old",
-    code: "THN-00",
-    name: "Thane Old Yard",
-    location: "Thane, Maharashtra",
-    projectName: "MBMT",
-    ...MBMT,
-    active: false,
-  },
-];
+export type SiteOpsSource = "siteops";
 
 type Lineage = Pick<
   SiteOpsSite,
@@ -164,8 +111,7 @@ export function useSiteOpsSites(enabled = true) {
       setSites(rows.map((r) => fromApi(r, index)));
       setSource("siteops");
     } catch (e) {
-      setSites(SAMPLE_SITES);
-      setSource("sample");
+      setSites([]);
       setError(e instanceof Error ? e.message : "SiteOps could not be reached");
     } finally {
       setLoading(false);
@@ -192,19 +138,11 @@ export type SiteOpsPerson = {
   onSite: boolean;
 };
 
-const SAMPLE_PEOPLE: SiteOpsPerson[] = PEOPLE.map((p) => ({
-  id: p.id,
-  name: p.name,
-  role: p.role,
-  onSite: false,
-}));
-
 /**
  * People for owner pickers: SiteOps users mapped to `siteopsSiteId` first, then
  * everyone else who matches `search` (server-side, typed ≥ 2 chars). Owners are
  * saved as SiteOps id + name, so My Tasks can match them to whoever signs in.
- * Falls back to the sample people (source "sample") when SiteOps fails — the
- * screen must say so, as an owner picked from samples cannot sign in.
+ * When SiteOps fails the list is empty and `error` says why (no sample people).
  */
 export function useSiteOpsPeople(
   siteopsSiteId: string | undefined,
@@ -241,8 +179,7 @@ export function useSiteOpsPeople(
       })
       .catch((e) => {
         if (!live) return;
-        setOnSite(SAMPLE_PEOPLE);
-        setSource("sample");
+        setOnSite([]);
         setError(e instanceof Error ? e.message : "SiteOps users could not be loaded");
       })
       .finally(() => live && setLoading(false));

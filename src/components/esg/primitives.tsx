@@ -1,3 +1,4 @@
+import type { MyAccess } from "@/lib/esg-access";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -54,6 +55,8 @@ export type EsgCtx = {
   setAudience: (a: Audience) => void;
   projectId: string | null;
   setProjectId: (id: string | null) => void;
+  /** What the signed-in person may do (GET /auth/whoami) — hides tabs and buttons. */
+  access: MyAccess;
   /** Stubbed role for the permission-model presentation — UI gating, not enforcement. */
   role: Role;
   setRole: (r: Role) => void;
@@ -86,6 +89,12 @@ export type EsgCtx = {
 };
 
 export const EsgContext = createContext<EsgCtx | null>(null);
+/** Renders its children only when the signed-in person holds one of `perm`. */
+export function Can({ perm, children }: { perm: string | string[]; children: ReactNode }) {
+  const { access } = useEsg();
+  return access.canAny(...(Array.isArray(perm) ? perm : [perm])) ? <>{children}</> : null;
+}
+
 export const useEsg = () => {
   const ctx = useContext(EsgContext);
   if (!ctx) throw new Error("useEsg outside provider");

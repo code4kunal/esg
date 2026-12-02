@@ -175,7 +175,10 @@ async def _audit(session, principal, site_id, action, **kw):
 @router.get("/lifecycle")
 async def all_lifecycles(session: Db, principal: Can_site_view):
     """Every active site's lifecycle (steps, risk category, risk reviews)."""
-    return {"steps": list(STEPS), "sites": await _lifecycles(session, None)}
+    return {
+        "steps": list(STEPS),
+        "sites": await _lifecycles(session, principal.site_filter()),
+    }
 
 
 @router.get("/sites/{site_id}/lifecycle")
@@ -363,7 +366,9 @@ async def attach_step_document(
     """Attach or replace the report of a started or finished step (e.g. the
     screening report uploaded after the step was completed). Status unchanged."""
     if step not in REPORT_STEPS:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "this step has no report")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "this step has no report"
+        )
     key = require_uploaded(body.document_key)
     r = await _row(
         session,

@@ -51,15 +51,15 @@ import type { Trip } from "@/lib/mock-data";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Voltline · EV Fleet Efficiency Analytics" },
+      { title: "Transvolt · ESG Command" },
       {
         name: "description",
-        content: "Premium analytics for EV fleet trip efficiency, energy, and driver performance.",
+        content: "Transvolt ESG Command: ESG compliance across every Transvolt site.",
       },
-      { property: "og:title", content: "Voltline · EV Fleet Efficiency Analytics" },
+      { property: "og:title", content: "Transvolt · ESG Command" },
       {
         property: "og:description",
-        content: "Executive dashboard for EV fleet trip efficiency and diagnostics.",
+        content: "ESG compliance across every Transvolt site.",
       },
     ],
   }),

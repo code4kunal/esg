@@ -106,7 +106,11 @@ def indicator_json(i) -> dict:
 
 
 def applies(i, vehicle_type: str | None) -> bool:
-    return not i["vehicle_types"] or vehicle_type is None or vehicle_type in i["vehicle_types"]
+    return (
+        not i["vehicle_types"]
+        or vehicle_type is None
+        or vehicle_type in i["vehicle_types"]
+    )
 
 
 def is_required(i, vehicle_type: str | None) -> bool:
@@ -167,7 +171,11 @@ async def live_values(
             it
             for r in insp
             if r["site_id"] == site
-            for it in (r["checklist"] if isinstance(r["checklist"], list) else json.loads(r["checklist"]))
+            for it in (
+                r["checklist"]
+                if isinstance(r["checklist"], list)
+                else json.loads(r["checklist"])
+            )
         ]
         for i in indicators:
             src, key = i["source"], i["source_key"] or ""
@@ -192,9 +200,21 @@ async def live_values(
                         )
                     )
                 elif mod == "near_miss":
-                    v = float(len([e for e in rows if "near" in (e["category"] or "").lower()]))
+                    v = float(
+                        len(
+                            [e for e in rows if "near" in (e["category"] or "").lower()]
+                        )
+                    )
                 elif mod == "other":
-                    v = float(len([e for e in rows if "near" not in (e["category"] or "").lower()]))
+                    v = float(
+                        len(
+                            [
+                                e
+                                for e in rows
+                                if "near" not in (e["category"] or "").lower()
+                            ]
+                        )
+                    )
                 elif mod == "qty":
                     v = float(sum(float(e["quantity"] or 0) for e in rows))
                 elif mod:  # a unit, e.g. kg / L
@@ -213,7 +233,12 @@ async def live_values(
                 elif key == "pass_rate":
                     answered = [c for c in checks if c.get("result") in ("yes", "no")]
                     v = (
-                        round(100 * len([c for c in answered if c["result"] == "yes"]) / len(answered), 1)
+                        round(
+                            100
+                            * len([c for c in answered if c["result"] == "yes"])
+                            / len(answered),
+                            1,
+                        )
                         if answered
                         else None
                     )
@@ -297,12 +322,20 @@ async def portal_sites(
                 "returnReason": e["return_reason"] if e is not None else None,
                 "notes": e["notes"] if e is not None else None,
                 "updatedAt": e["updated_at"].isoformat() if e is not None else None,
-                "updatedByName": (e["updated_by_name"] or e["updated_by_ref"]) if e else None,
-                "submittedAt": e["submitted_at"].isoformat() if e and e["submitted_at"] else None,
+                "updatedByName": (e["updated_by_name"] or e["updated_by_ref"])
+                if e
+                else None,
+                "submittedAt": e["submitted_at"].isoformat()
+                if e and e["submitted_at"]
+                else None,
                 "submittedByName": e["submitted_by_name"] if e else None,
-                "reviewedAt": e["reviewed_at"].isoformat() if e and e["reviewed_at"] else None,
+                "reviewedAt": e["reviewed_at"].isoformat()
+                if e and e["reviewed_at"]
+                else None,
                 "reviewedByName": e["reviewed_by_name"] if e else None,
-                "approvedAt": e["approved_at"].isoformat() if e and e["approved_at"] else None,
+                "approvedAt": e["approved_at"].isoformat()
+                if e and e["approved_at"]
+                else None,
                 "approvedByName": e["approved_by_name"] if e else None,
                 "reviewerName": e["reviewer_name"] if e else None,
                 "selfApproved": bool(
@@ -331,10 +364,13 @@ async def portal(
         r["id"]
         for r in await _rows(
             session,
-            "SELECT id FROM esg_sites WHERE active"
+            "SELECT id FROM esg_sites WHERE active "
+            "AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[])))"
             + (" AND id = :s" if site_id else "")
             + " ORDER BY name",
-            {"s": site_id} if site_id else {},
+            {"s": site_id, "allowed": principal.site_filter()}
+            if site_id
+            else {"allowed": principal.site_filter()},
         )
     ]
     return {
@@ -359,14 +395,20 @@ async def history(
         "SELECT m.site_id, m.period, m.status, d.code, v.actual "
         "FROM esg_site_monthly m JOIN esg_site_monthly_values v ON v.monthly_id = m.id "
         "JOIN indicator_definitions d ON d.id = v.indicator_id "
-        "WHERE m.period BETWEEN :f AND :t AND m.site_id IN (SELECT id FROM esg_sites WHERE active)",
-        {"f": from_period, "t": to_period},
+        "WHERE m.period BETWEEN :f AND :t AND m.site_id IN (SELECT id FROM esg_sites WHERE active AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[]))))",
+        {"f": from_period, "t": to_period, "allowed": principal.site_filter()},
     )
     out: dict[str, dict] = {}
     for r in rows:
         k = f"{r['site_id']}|{r['period']}"
         rec = out.setdefault(
-            k, {"siteId": str(r["site_id"]), "period": r["period"], "status": r["status"], "values": {}}
+            k,
+            {
+                "siteId": str(r["site_id"]),
+                "period": r["period"],
+                "status": r["status"],
+                "values": {},
+            },
         )
         if r["actual"] is not None:
             rec["values"][r["code"]] = float(r["actual"])
@@ -395,7 +437,8 @@ async def save(
     unknown = [k for k in body.values if k not in inds]
     if unknown:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "unknown or inactive indicator in values"
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "unknown or inactive indicator in values",
         )
 
     entry = await _row(
@@ -435,7 +478,8 @@ async def save(
             v = cell.value
             if v is not None and v < 0:
                 raise HTTPException(
-                    status.HTTP_422_UNPROCESSABLE_ENTITY, f"{i['name']}: cannot be negative"
+                    status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    f"{i['name']}: cannot be negative",
                 )
             if i["source"] in ("register", "inspection", "training"):
                 raise HTTPException(
@@ -446,10 +490,15 @@ async def save(
                 col = i["source_key"]
                 if v is not None and col in INT_COLUMNS and v != int(v):
                     raise HTTPException(
-                        status.HTTP_422_UNPROCESSABLE_ENTITY, f"{i['name']}: whole number"
+                        status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        f"{i['name']}: whole number",
                     )
-                book[col] = (int(v) if col in INT_COLUMNS else v) if v is not None else None
-        evidence_key = require_uploaded(cell.evidence_key) if "evidence_key" in fields else None
+                book[col] = (
+                    (int(v) if col in INT_COLUMNS else v) if v is not None else None
+                )
+        evidence_key = (
+            require_uploaded(cell.evidence_key) if "evidence_key" in fields else None
+        )
         sets = []
         params: dict[str, Any] = {"mid": entry["id"], "iid": iid}
         if "value" in fields and i["source"] == "manual":
@@ -507,7 +556,13 @@ async def save(
                 + ", source = 'entry', energy_estimated = false, import_id = NULL, "
                 "  updated_by_name = EXCLUDED.updated_by_name, updated_at = now()"
             ),
-            {**book, "s": site_id, "p": start, "ref": principal.username, "name": principal.display_name},
+            {
+                **book,
+                "s": site_id,
+                "p": start,
+                "ref": principal.username,
+                "name": principal.display_name,
+            },
         )
 
     await write_audit_trail(
@@ -544,7 +599,9 @@ async def evidence(
     }
 
 
-async def snapshot(session: AsyncSession, monthly_id: uuid.UUID, site_id: uuid.UUID, period: str):
+async def snapshot(
+    session: AsyncSession, monthly_id: uuid.UUID, site_id: uuid.UUID, period: str
+):
     """Freeze the data-book / register / inspection values at submit."""
     indicators = [i for i in await site_indicators(session) if i["source"] != "manual"]
     live = (await live_values(session, indicators, [site_id], period))[site_id]

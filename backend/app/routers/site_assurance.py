@@ -33,7 +33,8 @@ router = APIRouter(tags=["site-assurance"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Can_site_view = Annotated[Principal, Depends(require_permission("site.view"))]
-Can_edit = Annotated[Principal, Depends(require_permission("lifecycle.edit"))]
+# Recording site monitoring (inspections, events, training, data book): site staff.
+Can_record = Annotated[Principal, Depends(require_permission("monitoring.record"))]
 
 Branch = Literal["environment", "labour", "ohs"]
 PS_BY_BRANCH = {"environment": "PS3", "labour": "PS2", "ohs": "PS2"}
@@ -52,7 +53,9 @@ class TrainingIn(BaseModel):
     participants: int = Field(gt=0, le=100000)
     women: int | None = Field(default=None, ge=0)
     attendees: str | None = Field(default=None, max_length=4000)
-    evidence_name: str | None = Field(default=None, alias="evidenceName", max_length=300)
+    evidence_name: str | None = Field(
+        default=None, alias="evidenceName", max_length=300
+    )
     evidence_key: str | None = Field(default=None, alias="evidenceKey", max_length=600)
     notes: str | None = Field(default=None, max_length=2000)
 
@@ -135,15 +138,16 @@ def _training_json(r) -> dict:
 async def all_trainings(session: Db, principal: Can_site_view):
     rows = await _rows(
         session,
-        "SELECT * FROM esg_trainings WHERE site_id IN (SELECT id FROM esg_sites WHERE active) "
+        "SELECT * FROM esg_trainings WHERE site_id IN (SELECT id FROM esg_sites WHERE active AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[])))) "
         "ORDER BY training_date DESC, created_at DESC",
+        {"allowed": principal.site_filter()},
     )
     return {"trainings": [_training_json(r) for r in rows]}
 
 
 @router.post("/sites/{site_id}/trainings", status_code=status.HTTP_201_CREATED)
 async def add_training(
-    site_id: uuid.UUID, body: TrainingIn, session: Db, principal: Can_edit
+    site_id: uuid.UUID, body: TrainingIn, session: Db, principal: Can_record
 ):
     await _site_or_404(session, site_id)
     _not_future(body.training_date, "training date")
@@ -189,9 +193,11 @@ async def add_training(
 
 
 @router.delete("/trainings/{training_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_training(training_id: uuid.UUID, session: Db, principal: Can_edit):
+async def delete_training(training_id: uuid.UUID, session: Db, principal: Can_record):
     r = await _row(
-        session, "DELETE FROM esg_trainings WHERE id = :id RETURNING id", {"id": training_id}
+        session,
+        "DELETE FROM esg_trainings WHERE id = :id RETURNING id",
+        {"id": training_id},
     )
     if r is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "training not found")
@@ -206,7 +212,9 @@ async def delete_training(training_id: uuid.UUID, session: Db, principal: Can_ed
 
 
 @router.get("/trainings/{training_id}/evidence")
-async def training_evidence(training_id: uuid.UUID, session: Db, principal: Can_site_view):
+async def training_evidence(
+    training_id: uuid.UUID, session: Db, principal: Can_site_view
+):
     r = await _row(
         session,
         "SELECT evidence_name, evidence_key FROM esg_trainings WHERE id = :id",
@@ -224,7 +232,11 @@ async def training_evidence(training_id: uuid.UUID, session: Db, principal: Can_
 
 
 def _review_json(r) -> dict:
-    items = r["checklist"] if isinstance(r["checklist"], list) else json.loads(r["checklist"])
+    items = (
+        r["checklist"]
+        if isinstance(r["checklist"], list)
+        else json.loads(r["checklist"])
+    )
     failed = [i for i in items if i.get("result") == "no"]
     answered = [i for i in items if i.get("result") in ("yes", "no")]
     return {
@@ -256,14 +268,17 @@ async def all_reviews(session: Db, principal: Can_site_view):
     rows = await _rows(
         session,
         "SELECT * FROM esg_biannual_reviews "
-        "WHERE site_id IN (SELECT id FROM esg_sites WHERE active) "
+        "WHERE site_id IN (SELECT id FROM esg_sites WHERE active AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[])))) "
         "ORDER BY fy DESC, half DESC, branch",
+        {"allowed": principal.site_filter()},
     )
     return {"reviews": [_review_json(r) for r in rows]}
 
 
 @router.post("/sites/{site_id}/biannual-reviews", status_code=status.HTTP_201_CREATED)
-async def add_review(site_id: uuid.UUID, body: ReviewIn, session: Db, principal: Can_edit):
+async def add_review(
+    site_id: uuid.UUID, body: ReviewIn, session: Db, principal: Can_record
+):
     """Record the six-monthly review of one branch. Each failed check needs an
     observation and risk level and raises an open monitoring finding."""
     await _site_or_404(session, site_id)
@@ -275,7 +290,8 @@ async def add_review(site_id: uuid.UUID, body: ReviewIn, session: Db, principal:
         {"s": site_id, "b": body.branch, "fy": body.fy, "h": body.half},
     ):
         raise HTTPException(
-            status.HTTP_409_CONFLICT, "this half-year is already reviewed for this branch"
+            status.HTTP_409_CONFLICT,
+            "this half-year is already reviewed for this branch",
         )
     for it in body.checklist:
         if it.result == "no" and (it.risk is None or not (it.remark or "").strip()):

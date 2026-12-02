@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Can } from "../primitives";
 import {
   ChevronDown,
   ChevronRight,
@@ -93,13 +94,17 @@ export function InspectionsPanel({ site, sites }: { site: Site | null; sites: Si
         )}
         {site && !adding && (
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => setManaging((v) => !v)}>
-              <ListChecks className="mr-1 h-3.5 w-3.5" /> Site checklist
-              {checklist ? ` (${checklist.items.length})` : ""}
-            </Button>
-            <Button size="sm" onClick={() => setAdding(true)} disabled={!checklist}>
-              <Plus className="mr-1 h-3.5 w-3.5" /> New inspection
-            </Button>
+            <Can perm="site.edit">
+              <Button size="sm" variant="outline" onClick={() => setManaging((v) => !v)}>
+                <ListChecks className="mr-1 h-3.5 w-3.5" /> Site checklist
+                {checklist ? ` (${checklist.items.length})` : ""}
+              </Button>
+            </Can>
+            <Can perm="monitoring.record">
+              <Button size="sm" onClick={() => setAdding(true)} disabled={!checklist}>
+                <Plus className="mr-1 h-3.5 w-3.5" /> New inspection
+              </Button>
+            </Can>
           </div>
         )}
       </div>

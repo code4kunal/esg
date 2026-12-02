@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Can } from "../primitives";
 import { Check, Loader2, Lock, RotateCcw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -357,38 +358,44 @@ export function PortalEntrySheet({
                 </div>
               ) : (
                 <>
-                  <Button size="sm" variant="outline" onClick={() => setReturning(true)}>
-                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Return for correction
-                  </Button>
-                  {status === "submitted" && data.twoStepReview && (
-                    <Button
-                      size="sm"
-                      disabled={!!busy}
-                      onClick={() =>
-                        void run(
-                          "review",
-                          () => api.step(site.id, "review"),
-                          "Marked reviewed",
-                        ).then((ok) => ok && onClose())
-                      }
-                    >
-                      <ShieldCheck className="mr-1.5 h-3.5 w-3.5" /> Mark reviewed
+                  <Can perm="data.review">
+                    <Button size="sm" variant="outline" onClick={() => setReturning(true)}>
+                      <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Return for correction
                     </Button>
+                  </Can>
+                  {status === "submitted" && data.twoStepReview && (
+                    <Can perm="data.review">
+                      <Button
+                        size="sm"
+                        disabled={!!busy}
+                        onClick={() =>
+                          void run(
+                            "review",
+                            () => api.step(site.id, "review"),
+                            "Marked reviewed",
+                          ).then((ok) => ok && onClose())
+                        }
+                      >
+                        <ShieldCheck className="mr-1.5 h-3.5 w-3.5" /> Mark reviewed
+                      </Button>
+                    </Can>
                   )}
                   {(status === "reviewed" || (status === "submitted" && !data.twoStepReview)) && (
-                    <Button
-                      size="sm"
-                      disabled={!!busy}
-                      onClick={() =>
-                        void run(
-                          "approve",
-                          () => api.step(site.id, "approve"),
-                          "Approved — counts in reports",
-                        ).then((ok) => ok && onClose())
-                      }
-                    >
-                      <Check className="mr-1.5 h-3.5 w-3.5" /> Approve
-                    </Button>
+                    <Can perm="data.approve">
+                      <Button
+                        size="sm"
+                        disabled={!!busy}
+                        onClick={() =>
+                          void run(
+                            "approve",
+                            () => api.step(site.id, "approve"),
+                            "Approved — counts in reports",
+                          ).then((ok) => ok && onClose())
+                        }
+                      >
+                        <Check className="mr-1.5 h-3.5 w-3.5" /> Approve
+                      </Button>
+                    </Can>
                   )}
                 </>
               )}

@@ -1,3 +1,4 @@
+import { canOpenArea } from "@/lib/esg-access";
 import React, { useState, useMemo } from "react";
 import {
   ArrowLeft,
@@ -90,7 +91,9 @@ function ProjectFilterControl() {
                 )}
               >
                 <span className="truncate">{s.name}</span>
-                <span className="text-[10px] font-mono text-muted-foreground/60">{s.siteopsCode}</span>
+                <span className="text-[10px] font-mono text-muted-foreground/60">
+                  {s.siteopsCode}
+                </span>
               </button>
             ))
           )}
@@ -398,7 +401,7 @@ function getPageTitle(area: string, sub?: string) {
 
 /** ESG sub-header: in-tab navigation + the always-visible scope / period / audience context. */
 export function EsgHeader({ area }: { area: string }) {
-  const { goto, scope, setScope, goBack, hasHistory } = useEsg();
+  const { goto, scope, setScope, goBack, hasHistory, access } = useEsg();
   const search = useSearch({ strict: false }) as any;
   const sub = search?.sub;
 
@@ -409,7 +412,7 @@ export function EsgHeader({ area }: { area: string }) {
   // permissions). Legacy: the earlier email-guessed role → tabs mapping.
   const allowedAreas = SHOW_LEGACY_ESG
     ? AREAS.filter((a) => roleConfig.tabs.includes(a.key))
-    : NEW_ESG_AREAS;
+    : NEW_ESG_AREAS.filter((a) => access.loading || canOpenArea(access, a.key));
 
   return (
     <div className="space-y-4">

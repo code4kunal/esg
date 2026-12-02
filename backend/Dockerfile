@@ -38,6 +38,7 @@ COPY .claude/work/SCHEMA_0017_import_log.sql ./.claude/work/SCHEMA_0017_import_l
 COPY .claude/work/SCHEMA_0018_reports.sql ./.claude/work/SCHEMA_0018_reports.sql
 COPY .claude/work/SCHEMA_0019_investors.sql ./.claude/work/SCHEMA_0019_investors.sql
 COPY .claude/work/SCHEMA_0020_inspection_checklist.sql ./.claude/work/SCHEMA_0020_inspection_checklist.sql
+COPY .claude/work/SCHEMA_0021_access_roles.sql ./.claude/work/SCHEMA_0021_access_roles.sql
 RUN cd backend && uv sync --no-dev --locked
 
 WORKDIR /app/backend

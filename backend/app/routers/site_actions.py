@@ -121,7 +121,8 @@ async def all_actions(session: Db, principal: Can_site_view):
     """Every action on active sites, open first by due date (Tasks → Plan actions)."""
     rows = await _rows(
         session,
-        f"{_SELECT} WHERE site_id IN (SELECT id FROM esg_sites WHERE active){_ORDER}",
+        f"{_SELECT} WHERE site_id IN (SELECT id FROM esg_sites WHERE active AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[])))){_ORDER}",
+        {"allowed": principal.site_filter()},
     )
     return {"actions": [_json(r) for r in rows]}
 

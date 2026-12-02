@@ -9,8 +9,10 @@ import { ComplianceListPanel } from "./ComplianceListPanel";
 import { AlertsPanel } from "./AlertsPanel";
 import { InvestorsPanel } from "./InvestorsPanel";
 import { InspectionChecklistPanel } from "./InspectionChecklistPanel";
+import { UsersAccessPanel } from "./UsersAccessPanel";
 
-type Step = "types" | "categories" | "compliances" | "alerts" | "inspection" | "investors";
+type Step =
+  "types" | "categories" | "compliances" | "alerts" | "inspection" | "investors" | "access";
 
 /**
  * Setup (the masters), as three steps in the order an admin fills them.
@@ -18,12 +20,12 @@ type Step = "types" | "categories" | "compliances" | "alerts" | "inspection" | "
  * alerts and the glossary join as further steps when they are rebuilt.
  */
 export function SetupTab() {
-  const { sites, investors } = useEsg();
+  const { sites, investors, access } = useEsg();
   const { state } = sites;
   const [step, setStep] = useState<Step>("compliances");
 
   const activeTypes = state.siteTypes.filter((t) => t.active).length;
-  const steps: { key: Step; n: number; title: string; summary: string; done: boolean }[] = [
+  const allSteps: { key: Step; n: number; title: string; summary: string; done: boolean }[] = [
     {
       key: "types",
       n: 1,
@@ -66,7 +68,16 @@ export function SetupTab() {
       summary: `${investors.investors?.filter((i) => i.active).length ?? 0} investors · which sites each one sees`,
       done: (investors.investors?.length ?? 0) > 0,
     },
+    {
+      key: "access",
+      n: 7,
+      title: "Users & access",
+      summary: "Who can use ESG · their role and sites",
+      done: true,
+    },
   ];
+  // Users & access is for Admins only
+  const steps = allSteps.filter((s) => s.key !== "access" || access.can("access.manage"));
 
   return (
     <div className="space-y-4">
@@ -146,6 +157,7 @@ export function SetupTab() {
           {step === "alerts" && <AlertsPanel />}
           {step === "inspection" && <InspectionChecklistPanel />}
           {step === "investors" && <InvestorsPanel />}
+          {step === "access" && <UsersAccessPanel />}
         </div>
       </div>
     </div>

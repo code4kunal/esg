@@ -50,6 +50,8 @@ router = APIRouter(tags=["site-monitoring"])
 Db = Annotated[AsyncSession, Depends(get_db)]
 Can_site_view = Annotated[Principal, Depends(require_permission("site.view"))]
 Can_edit = Annotated[Principal, Depends(require_permission("lifecycle.edit"))]
+# Recording site monitoring (inspections, events, training, data book): site staff.
+Can_record = Annotated[Principal, Depends(require_permission("monitoring.record"))]
 
 # Registers tracked to closure; the others are plain logs.
 TRACKED = {"grievance", "incident"}
@@ -264,7 +266,8 @@ async def all_months(session: Db, principal: Can_site_view):
     rows = await _rows(
         session,
         "SELECT * FROM esg_site_monitoring "
-        "WHERE site_id IN (SELECT id FROM esg_sites WHERE active) ORDER BY period, site_id",
+        "WHERE site_id IN (SELECT id FROM esg_sites WHERE active AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[])))) ORDER BY period, site_id",
+        {"allowed": principal.site_filter()},
     )
     ctx = await site_context(session)
     return {"months": [_month_json(r, f, ctx) for r in rows]}
@@ -284,7 +287,7 @@ async def site_months(site_id: uuid.UUID, session: Db, principal: Can_site_view)
 
 @router.put("/sites/{site_id}/data-book/{period}")
 async def save_month(
-    site_id: uuid.UUID, period: str, body: MonthIn, session: Db, principal: Can_edit
+    site_id: uuid.UUID, period: str, body: MonthIn, session: Db, principal: Can_record
 ):
     """Save (draft) or submit one month. A submitted month is locked —
     reopen it to correct a figure."""
@@ -346,7 +349,9 @@ async def save_month(
             session, principal, "esg_site_monitoring", r["id"], "submit", new=period
         )
     await session.commit()
-    return _month_json(r, await factors(session), await site_context(session, [site_id]))
+    return _month_json(
+        r, await factors(session), await site_context(session, [site_id])
+    )
 
 
 @router.post("/sites/{site_id}/data-book/{period}/reopen")
@@ -364,9 +369,13 @@ async def reopen_month(
     )
     if r is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "no submitted month to reopen")
-    await _audit(session, principal, "esg_site_monitoring", r["id"], "reopen", new=period)
+    await _audit(
+        session, principal, "esg_site_monitoring", r["id"], "reopen", new=period
+    )
     await session.commit()
-    return _month_json(r, await factors(session), await site_context(session, [site_id]))
+    return _month_json(
+        r, await factors(session), await site_context(session, [site_id])
+    )
 
 
 # --------------------------- project details --------------------------------
@@ -394,7 +403,8 @@ async def list_profiles(session: Db, principal: Can_site_view):
     rows = await _rows(
         session,
         "SELECT * FROM esg_site_monitoring_profile "
-        "WHERE site_id IN (SELECT id FROM esg_sites WHERE active)",
+        "WHERE site_id IN (SELECT id FROM esg_sites WHERE active AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[]))))",
+        {"allowed": principal.site_filter()},
     )
     return {"profiles": [_profile_json(r) for r in rows]}
 
@@ -412,7 +422,8 @@ async def set_profile(
         {"c": code, "s": site_id},
     ):
         raise HTTPException(
-            status.HTTP_409_CONFLICT, f"data book code '{code}' is already used by another site"
+            status.HTTP_409_CONFLICT,
+            f"data book code '{code}' is already used by another site",
         )
     r = await _row(
         session,
@@ -529,7 +540,14 @@ async def import_months(
                 "  submitted_at = now(), updated_by_name = EXCLUDED.updated_by_name, "
                 "  import_id = NULL, updated_at = now()"
             ),
-            {**vals, "s": site_id, "p": p, "est": row.energy_estimated, "note": note, **who},
+            {
+                **vals,
+                "s": site_id,
+                "p": p,
+                "est": row.energy_estimated,
+                "note": note,
+                **who,
+            },
         )
         if st is None:
             added += 1
@@ -566,7 +584,9 @@ def _event_json(r) -> dict:
         "status": r["status"],
         "closedOn": _iso(r["closed_on"]),
         "findingId": str(r["finding_id"]) if r["finding_id"] else None,
-        "details": r["details"] if isinstance(r["details"], dict) else json.loads(r["details"] or "{}"),
+        "details": r["details"]
+        if isinstance(r["details"], dict)
+        else json.loads(r["details"] or "{}"),
         "nextDue": _iso(r["next_due"]),
         "createdAt": _iso(r["created_at"]),
         "createdByName": r["created_by_name"] or r["created_by_ref"],
@@ -578,8 +598,9 @@ async def all_events(session: Db, principal: Can_site_view):
     rows = await _rows(
         session,
         "SELECT * FROM esg_site_events "
-        "WHERE site_id IN (SELECT id FROM esg_sites WHERE active) "
+        "WHERE site_id IN (SELECT id FROM esg_sites WHERE active AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[])))) "
         "ORDER BY event_date DESC, created_at DESC",
+        {"allowed": principal.site_filter()},
     )
     return {"events": [_event_json(r) for r in rows]}
 
@@ -597,7 +618,7 @@ async def site_events(site_id: uuid.UUID, session: Db, principal: Can_site_view)
 
 @router.post("/sites/{site_id}/events", status_code=status.HTTP_201_CREATED)
 async def add_event(
-    site_id: uuid.UUID, body: EventIn, session: Db, principal: Can_edit
+    site_id: uuid.UUID, body: EventIn, session: Db, principal: Can_record
 ):
     await _site_or_404(session, site_id)
     if body.event_date > dt.date.today():
@@ -623,7 +644,9 @@ async def add_event(
             "person": (body.person or "").strip() or None,
             "act": (body.action_taken or "").strip() or None,
             "st": "open" if body.register in TRACKED else "logged",
-            "details": json.dumps({k: v.strip() for k, v in body.details.items() if v and v.strip()}),
+            "details": json.dumps(
+                {k: v.strip() for k, v in body.details.items() if v and v.strip()}
+            ),
             "due": body.next_due,
             "ref": principal.username,
             "name": principal.display_name,
@@ -638,7 +661,7 @@ async def add_event(
 
 @router.patch("/site-events/{event_id}")
 async def edit_event(
-    event_id: uuid.UUID, body: EventPatch, session: Db, principal: Can_edit
+    event_id: uuid.UUID, body: EventPatch, session: Db, principal: Can_record
 ):
     cur = await _row(
         session,
@@ -676,9 +699,15 @@ async def edit_event(
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_ENTITY, "finding is not on this site"
             )
-    details = cur["details"] if isinstance(cur["details"], dict) else json.loads(cur["details"] or "{}")
+    details = (
+        cur["details"]
+        if isinstance(cur["details"], dict)
+        else json.loads(cur["details"] or "{}")
+    )
     if fields.get("details") is not None:
-        details = {k: v.strip() for k, v in fields["details"].items() if v and v.strip()}
+        details = {
+            k: v.strip() for k, v in fields["details"].items() if v and v.strip()
+        }
     r = await _row(
         session,
         "UPDATE esg_site_events SET status = :st, closed_on = :c, action_taken = :a, "
@@ -696,13 +725,15 @@ async def edit_event(
         },
     )
     if new_status != cur["status"]:
-        await _audit(session, principal, "esg_site_events", event_id, "status", new=new_status)
+        await _audit(
+            session, principal, "esg_site_events", event_id, "status", new=new_status
+        )
     await session.commit()
     return _event_json(r)
 
 
 @router.delete("/site-events/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_event(event_id: uuid.UUID, session: Db, principal: Can_edit):
+async def delete_event(event_id: uuid.UUID, session: Db, principal: Can_record):
     r = await _row(
         session,
         "DELETE FROM esg_site_events WHERE id = :id AND status <> 'closed' RETURNING id",
@@ -738,8 +769,8 @@ async def list_se_plan(session: Db, principal: Can_site_view, fy: int):
     rows = await _rows(
         session,
         "SELECT * FROM esg_se_plan WHERE fy = :fy "
-        "AND site_id IN (SELECT id FROM esg_sites WHERE active) ORDER BY activity",
-        {"fy": fy},
+        "AND site_id IN (SELECT id FROM esg_sites WHERE active AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[])))) ORDER BY activity",
+        {"fy": fy, "allowed": principal.site_filter()},
     )
     return {"activities": [_se_json(r) for r in rows]}
 
@@ -774,7 +805,9 @@ async def save_se_plan(body: SePlanIn, session: Db, principal: Can_edit):
 
 @router.delete("/se-plan/{plan_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_se_plan(plan_id: uuid.UUID, session: Db, principal: Can_edit):
-    await session.execute(text("DELETE FROM esg_se_plan WHERE id = :id"), {"id": plan_id})
+    await session.execute(
+        text("DELETE FROM esg_se_plan WHERE id = :id"), {"id": plan_id}
+    )
     await session.commit()
 
 
@@ -789,7 +822,11 @@ PS_BY_CATEGORY = {
 
 
 def _inspection_json(r) -> dict:
-    items = r["checklist"] if isinstance(r["checklist"], list) else json.loads(r["checklist"])
+    items = (
+        r["checklist"]
+        if isinstance(r["checklist"], list)
+        else json.loads(r["checklist"])
+    )
     failed = [i for i in items if i.get("result") == "no"]
     return {
         "id": str(r["id"]),
@@ -813,8 +850,9 @@ async def all_inspections(session: Db, principal: Can_site_view):
     rows = await _rows(
         session,
         "SELECT * FROM esg_site_inspections "
-        "WHERE site_id IN (SELECT id FROM esg_sites WHERE active) "
+        "WHERE site_id IN (SELECT id FROM esg_sites WHERE active AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[])))) "
         "ORDER BY inspected_on DESC, created_at DESC",
+        {"allowed": principal.site_filter()},
     )
     return {"inspections": [_inspection_json(r) for r in rows]}
 
@@ -832,7 +870,7 @@ async def site_inspections(site_id: uuid.UUID, session: Db, principal: Can_site_
 
 @router.post("/sites/{site_id}/inspections", status_code=status.HTTP_201_CREATED)
 async def add_inspection(
-    site_id: uuid.UUID, body: InspectionIn, session: Db, principal: Can_edit
+    site_id: uuid.UUID, body: InspectionIn, session: Db, principal: Can_record
 ):
     """Record a site EHS inspection. Every item answered "no" needs a risk
     level and raises an open monitoring finding (gap) in the risk register."""
@@ -868,7 +906,9 @@ async def add_inspection(
                 {
                     "s": site_id,
                     "ps": it.ps_area or PS_BY_CATEGORY.get(it.category.lower(), "PS2"),
-                    "title": f"Inspection {body.inspected_on.isoformat()}: {it.label}"[:300],
+                    "title": f"Inspection {body.inspected_on.isoformat()}: {it.label}"[
+                        :300
+                    ],
                     "desc": it.remark.strip() if it.remark else None,
                     "l": lik,
                     "sv": sev,

@@ -279,18 +279,15 @@ export function useApiSitesWorkflow(enabled: boolean): SitesWorkflow {
 }
 
 /**
- * The hook the screens use. API by default; local sample data when
- * VITE_ESG_DATA_SOURCE=local or when the backend can't be used (then `error`
- * explains why, and `source` is "local").
+ * The hook the screens use. The ESG backend by default; local sample data only
+ * when VITE_ESG_DATA_SOURCE=local (development). If the backend can't be used,
+ * the screens show `error` — never sample data.
  */
 export function useSitesWorkflow(): SitesWorkflow {
   const wantApi = ESG_DATA_SOURCE === "api";
   const api = useApiSitesWorkflow(wantApi);
   const local = useLocalSitesWorkflow();
-  const sample = !wantApi || (!!api.error && !api.loading);
   // Sample data is written around the demo date; real data uses today.
-  setSitesSampleClock(sample);
-  if (!wantApi) return local;
-  if (sample) return { ...local, error: api.error };
-  return api;
+  setSitesSampleClock(!wantApi);
+  return wantApi ? api : local;
 }

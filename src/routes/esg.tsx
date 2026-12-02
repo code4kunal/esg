@@ -46,12 +46,26 @@ import { LegacyNotice } from "@/components/esg/LegacyNotice";
 import { EsgFilterBar } from "@/components/esg/EsgFilterBar";
 import { loadFilter, saveFilter, sitesInFilter, type EsgFilter } from "@/lib/esg-filter";
 import { useInvestorList } from "@/lib/esg-investors";
+import { canOpenArea, useMyAccess } from "@/lib/esg-access";
 
 /** A sub that opens one record (a site id, "2026-10:<siteId>"), not a sub-tab. */
 const isRecordLink = (sub: string) =>
   sub.includes(":") || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sub);
 
 /** Areas that follow the ESG-wide Project / Site / FY filter. */
+/** One line under the page title, per area (new ESG module). */
+const AREA_INTRO: Record<string, string> = {
+  masters: "The compliance library, inspection checklist, owners and investors.",
+  sites: "Add SiteOps sites to ESG as Greenfield or Brownfield and track each site's checklist.",
+  lifecycle: "Screening, ESDD / ESIA, risk category and the action plan for each site.",
+  monitoring: "Site inspections, permits, training and biannual reviews.",
+  portal: "The monthly ESG data book: enter, review and approve each site's indicators.",
+  tasks: "Open ESG work across sites, by due date.",
+  review: "Documents and monthly data waiting for approval.",
+  overview: "Compliance, data and open actions for the sites in your filter.",
+  reports: "AMR, BRSR and month-wise reports from submitted data.",
+};
+
 const FILTERED_AREAS = new Set(["overview", "monitoring", "portal", "tasks", "review", "reports"]);
 
 type EsgSearch = { area?: string; sub?: string; record?: string };
@@ -69,11 +83,11 @@ export const Route = createFileRoute("/esg")({
   }),
   head: () => ({
     meta: [
-      { title: "ESG · Voltline" },
+      { title: "Transvolt · ESG Command" },
       {
         name: "description",
         content:
-          "Compliance command — permits, ESMS, GHG and reports. A pump against expiry, not a shelf for documents.",
+          "Transvolt ESG Command: permits, site audits, ESG indicators and lender / BRSR reports.",
       },
     ],
   }),
@@ -126,11 +140,19 @@ function EsgPage() {
   // New approach: only the new areas exist; access is permission-based on the
   // backend (Phase 1: everyone with ESG access is Admin), not guessed from email.
   // Legacy: the earlier email-based role → tabs mapping.
-  const allowedTabs = SHOW_LEGACY_ESG ? roleConfig.tabs : NEW_ESG_AREAS.map((a) => a.key);
+  // New: tabs follow the person's ESG permissions (Setup → Users & access).
+  const access = useMyAccess();
+  const allowedTabs = SHOW_LEGACY_ESG
+    ? roleConfig.tabs
+    : NEW_ESG_AREAS.filter((a) => access.loading || canOpenArea(access, a.key)).map((a) => a.key);
   useEffect(() => {
     if (allowedTabs.length > 0 && !allowedTabs.includes(area)) {
       // Old links into replaced areas ("projects") land on Sites, which replaces them.
-      const fallback = SHOW_LEGACY_ESG ? allowedTabs[0] : DEFAULT_ESG_AREA;
+      const fallback = SHOW_LEGACY_ESG
+        ? allowedTabs[0]
+        : allowedTabs.includes(DEFAULT_ESG_AREA)
+          ? DEFAULT_ESG_AREA
+          : allowedTabs[0];
       void navigate({ search: { area: fallback, sub: undefined } });
     }
   }, [esgRole, area, allowedTabs, navigate]);
@@ -363,6 +385,7 @@ function EsgPage() {
       setAudience,
       projectId,
       setProjectId,
+      access,
       role,
       setRole,
       policy,
@@ -390,6 +413,7 @@ function EsgPage() {
       audience,
       projectId,
       setProjectId,
+      access,
       role,
       policy,
       audit,
@@ -453,6 +477,7 @@ function EsgPage() {
   return (
     <EsgContext.Provider value={ctx}>
       <PageShell
+        bare={!SHOW_LEGACY_ESG}
         eyebrow="Environmental · Social · Governance"
         title="ESG"
         titleAccent={SHOW_LEGACY_ESG ? "Command" : "Compliance"}
@@ -474,6 +499,16 @@ function EsgPage() {
         }
       >
         <div className="space-y-6">
+          {!SHOW_LEGACY_ESG && (
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <h1 className="font-display text-[22px] font-semibold tracking-tight">
+                ESG <span className="text-gradient-brand">Compliance</span>
+              </h1>
+              {AREA_INTRO[area] && (
+                <p className="text-[13px] text-muted-foreground">{AREA_INTRO[area]}</p>
+              )}
+            </div>
+          )}
           <EsgHeader area={area} />
           {!SHOW_LEGACY_ESG && FILTERED_AREAS.has(area) && <EsgFilterBar />}
           {/* Tab switches blur-crossfade; the audience lens fades so the curated

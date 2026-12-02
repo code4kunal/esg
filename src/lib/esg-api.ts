@@ -79,9 +79,11 @@ async function exchangeSiteOpsToken(): Promise<string> {
       const msg =
         res.status === 401
           ? "Your SiteOps sign-in is missing or expired."
-          : res.status === 404
-            ? "Your SiteOps account has no ESG access yet — ask the ESG admin."
-            : errorMessage(body, "ESG sign-in failed.");
+          : res.status === 403
+            ? errorMessage(body, "Your SiteOps account is not allowed to use ESG.")
+            : res.status === 404
+              ? "Your SiteOps account has no ESG access yet — ask the ESG admin."
+              : errorMessage(body, "ESG sign-in failed.");
       throw new EsgApiError(res.status, msg);
     }
     writeToken(body.token);
@@ -165,6 +167,16 @@ export const esgApi = {
     esgFetch<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
   del: <T>(path: string) => esgFetch<T>(path, { method: "DELETE" }),
 };
+
+/**
+ * Start a fresh ESG session for the stored SiteOps token (right after sign-in),
+ * so a user without ESG access is told on the sign-in page, not inside ESG.
+ * Throws {@link EsgApiError} with a user-facing message.
+ */
+export async function startEsgSession(): Promise<void> {
+  writeToken(null);
+  await exchangeSiteOpsToken();
+}
 
 /** Drop the cached ESG token (e.g. on sign-out). */
 export function clearEsgToken() {

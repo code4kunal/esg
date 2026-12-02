@@ -19,6 +19,7 @@ from starlette.responses import JSONResponse
 from app.core.config import get_settings
 from app.db.session import get_db
 from app.routers import (
+    access,
     aggregation,
     alert_settings,
     data_portal,
@@ -218,6 +219,7 @@ app.include_router(site_imports.router, prefix=API_PREFIX)
 app.include_router(reports.router, prefix=API_PREFIX)
 app.include_router(investors.router, prefix=API_PREFIX)
 app.include_router(inspection_checklist.router, prefix=API_PREFIX)
+app.include_router(access.router, prefix=API_PREFIX)
 
 
 @app.get(f"{API_PREFIX}/healthz")

@@ -71,7 +71,9 @@ export function clearAuthToken(): void {
  * token (`GET {AUTH_API_BASE}/auth/me`). The Microsoft callback returns only
  * tokens, so this is how we learn the user's email for the Data Sync allowlist.
  */
-export async function fetchCurrentUserFromApi(): Promise<AuthUser | null> {
+export async function fetchCurrentUserFromApi(
+  provider: AuthProvider = "microsoft",
+): Promise<AuthUser | null> {
   const token = getAuthToken();
   if (!token) return null;
   try {
@@ -85,10 +87,93 @@ export async function fetchCurrentUserFromApi(): Promise<AuthUser | null> {
     const email: string = (data.email || data.username || "").trim();
     if (!email) return null;
     const name: string | undefined = data.full_name || data.name || data.username || undefined;
-    return { email, provider: "microsoft", name };
+    return { email, provider, name };
   } catch {
     return null;
   }
+}
+
+/** Email/name from a SiteOps JWT, used when `/auth/me` can't be reached. */
+export function userFromJwt(token: string, provider: AuthProvider = "microsoft"): AuthUser | null {
+  try {
+    const part = token.split(".")[1];
+    if (!part) return null;
+    const json = decodeURIComponent(
+      Array.from(window.atob(part.replace(/-/g, "+").replace(/_/g, "/")))
+        .map((c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0")}`)
+        .join(""),
+    );
+    const p = JSON.parse(json);
+    const email = p.email || p.preferred_username || p.upn || p.unique_name || p.username;
+    if (!email) return null;
+    return {
+      email,
+      provider,
+      name: p.full_name || p.name || p.user_name || String(email).split("@")[0],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** A sign-in failure with a message that can be shown to the user as is. */
+export class AuthError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "AuthError";
+  }
+}
+
+/** SiteOps errors come as `{detail}` (FastAPI) or `{message}` / `{data:{message}}`. */
+function siteOpsMessage(body: unknown): string | null {
+  const b = body as { detail?: unknown; message?: unknown; data?: { message?: unknown } } | null;
+  const m = b?.detail ?? b?.message ?? b?.data?.message;
+  return typeof m === "string" && m.trim() ? m.trim() : null;
+}
+
+/**
+ * SiteOps username/password sign-in (`POST {AUTH_API_BASE}/auth/login`, form
+ * encoded). Stores the SiteOps token and returns the signed-in user. Throws an
+ * {@link AuthError} with a user-facing message on failure.
+ */
+export async function loginWithPassword(username: string, password: string): Promise<AuthUser> {
+  let res: Response;
+  try {
+    res = await fetch(`${AUTH_API_BASE}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ username, password }).toString(),
+    });
+  } catch {
+    throw new AuthError(0, "Can't reach the SiteOps sign-in service. Check your connection.");
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg =
+      res.status === 401 || res.status === 400 || res.status === 422
+        ? "Wrong username or password."
+        : res.status === 403
+          ? (siteOpsMessage(body) ?? "This SiteOps account is not allowed to sign in.")
+          : res.status === 404
+            ? "No SiteOps account found for that username."
+            : (siteOpsMessage(body) ?? `SiteOps sign-in failed (${res.status}).`);
+    throw new AuthError(res.status, msg);
+  }
+  const token: string | undefined = (body?.data ?? body)?.access_token;
+  if (!token) throw new AuthError(500, "SiteOps signed you in but returned no session token.");
+
+  setAuthToken(token);
+  return (
+    (await fetchCurrentUserFromApi("password")) ??
+    userFromJwt(token, "password") ?? {
+      email: username,
+      provider: "password",
+      name: username.split("@")[0],
+    }
+  );
 }
 
 /**

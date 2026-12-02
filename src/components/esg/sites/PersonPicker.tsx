@@ -23,12 +23,12 @@ export function PersonPicker({
   siteopsSiteId?: string;
   value?: string;
   valueName?: string;
-  onChange: (person: Pick<SiteOpsPerson, "id" | "name">) => void;
+  onChange: (person: SiteOpsPerson) => void;
   placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const { people, source, loading } = useSiteOpsPeople(siteopsSiteId, q, open);
+  const { people, error, loading } = useSiteOpsPeople(siteopsSiteId, q, open);
 
   return (
     <Popover
@@ -73,10 +73,9 @@ export function PersonPicker({
             aria-label="Search people"
           />
         </div>
-        {source === "sample" && (
+        {error && (
           <p className="border-b border-border/60 bg-warning/10 px-3 py-1.5 text-[11.5px] text-muted-foreground">
-            SiteOps users could not be loaded — sample people shown. They cannot sign in, so their
-            tasks will not appear in My Tasks.
+            SiteOps users could not be loaded ({error}). Close this and try again.
           </p>
         )}
         <ul className="max-h-64 overflow-y-auto py-1" role="listbox">
@@ -108,7 +107,7 @@ export function PersonPicker({
                   <button
                     type="button"
                     onClick={() => {
-                      onChange({ id: p.id, name: p.name });
+                      onChange(p);
                       setOpen(false);
                       setQ("");
                     }}

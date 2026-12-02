@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import Principal, require_permission
+from app.core.security import Principal, require_permission, require_site_access
 from app.db.session import get_db
 from app.routers.site_monitoring import derive, factors, site_context
 from app.services.report_templates import (
@@ -171,6 +171,24 @@ def _month_index(fy: int, d: dt.date) -> int:
 
 def _range(fy: int) -> tuple[dt.date, dt.date]:
     return dt.date(fy, 4, 1), dt.date(fy + 1, 4, 1)
+
+
+_NO_SITE = uuid.UUID(int=0)
+
+
+def _in_scope(
+    principal: Principal, site_ids: list[uuid.UUID] | None
+) -> list[uuid.UUID] | None:
+    """The caller's sites: the ones asked for (each must be theirs), or every
+    site they may see (None = all)."""
+    allowed = principal.sites_for("site.view")
+    if allowed is None:
+        return site_ids or None
+    if site_ids:
+        for s in site_ids:
+            require_site_access(principal, "site.view", s)
+        return site_ids
+    return list(allowed) or [_NO_SITE]
 
 
 async def _sites(session: AsyncSession, site_ids: list[uuid.UUID] | None) -> list[dict]:
@@ -479,7 +497,9 @@ async def preview(
     fy: Annotated[int, Query(ge=2000, le=2100)],
     site_ids: Annotated[list[uuid.UUID] | None, Query(alias="siteId")] = None,
 ):
-    sites, cur, prev, f = await _build(session, kind, fy, site_ids)
+    sites, cur, prev, f = await _build(
+        session, kind, fy, _in_scope(principal, site_ids)
+    )
     for p in (cur, prev):
         if p is not None:
             p.pop("months", None)
@@ -691,7 +711,9 @@ def brsr_file(fy: int, cur: dict[str, float], prev: dict[str, float] | None) -> 
 
 @router.post("/reports/{kind}/download")
 async def download(kind: Kind, body: DownloadIn, session: Db, principal: Can_view):
-    sites, cur, prev, f = await _build(session, kind, body.fy, body.site_ids or None)
+    sites, cur, prev, f = await _build(
+        session, kind, body.fy, _in_scope(principal, body.site_ids)
+    )
     for p in (cur, prev):
         if p is not None:
             p.pop("months", None)
@@ -894,7 +916,7 @@ async def monthly(
     """The AMR / BRSR figures month by month (April to March) with the FY
     total; the same submitted months and waste rows the reports use.
     approvedOnly (investor view): only months approved in the Data portal."""
-    return await _monthly(session, fy, site_ids, approved_only)
+    return await _monthly(session, fy, _in_scope(principal, site_ids), approved_only)
 
 
 class MonthlyIn(BaseModel):
@@ -954,7 +976,7 @@ def monthly_file(data: dict) -> bytes:
 
 @router.post("/reports/monthly/excel")
 async def monthly_excel(body: MonthlyIn, session: Db, principal: Can_view):
-    data = await _monthly(session, body.fy, body.site_ids or None)
+    data = await _monthly(session, body.fy, _in_scope(principal, body.site_ids))
     file_name = f"Monthwise_{fy_label(body.fy).replace(' ', '_')}.xlsx"
     return Response(
         content=monthly_file(data),
@@ -973,9 +995,14 @@ async def runs(
         "SELECT r.*, (SELECT array_agg(s.name ORDER BY s.name) FROM esg_sites s "
         "  WHERE s.id = ANY(r.site_ids)) AS site_names FROM esg_report_runs r"
     )
-    params: dict[str, Any] = {}
+    # a run is listed only when every one of its sites is the caller's
+    sql += (
+        " WHERE (CAST(:allowed AS uuid[]) IS NULL "
+        "OR r.site_ids <@ CAST(:allowed AS uuid[]))"
+    )
+    params: dict[str, Any] = {"allowed": principal.site_filter()}
     if kind:
-        sql += " WHERE r.kind = :k"
+        sql += " AND r.kind = :k"
         params["k"] = kind
     rows = (
         (

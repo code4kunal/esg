@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Can } from "../primitives";
 import { ArrowDown, ArrowUp, ClipboardCheck, Loader2, Pencil, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -142,9 +143,11 @@ export function InspectionChecklistPanel() {
         title="Inspection checklist"
         description="The questions every site EHS inspection asks (Monitoring → Inspections). An item can apply to all site types or only some. A site can switch an item off with a reason, or add its own items, from its Inspections page. Past inspections keep the questions they were asked."
         action={
-          <Button size="sm" className="h-8 gap-1.5" onClick={() => setEditing("new")}>
-            <Plus className="h-3.5 w-3.5" /> Add item
-          </Button>
+          <Can perm="master.compliance.edit">
+            <Button size="sm" className="h-8 gap-1.5" onClick={() => setEditing("new")}>
+              <Plus className="h-3.5 w-3.5" /> Add item
+            </Button>
+          </Can>
         }
       />
       {editing && (

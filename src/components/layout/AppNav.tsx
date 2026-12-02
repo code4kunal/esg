@@ -1,17 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import {
-  Bolt,
-  ChevronDown,
-  Command,
-  Download,
-  LogOut,
-  Menu,
-  Moon,
-  Search,
-  Sun,
-  X,
-} from "lucide-react";
+import { ChevronDown, LogOut, Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
+import { TransvoltLogo } from "@/components/brand/TransvoltLogo";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -23,168 +13,17 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useTheme } from "@/hooks/use-theme";
 import { cn } from "@/lib/utils";
-import { canAccessDataSync, clearCurrentUser, getCurrentUser, type AuthUser } from "@/lib/auth";
-
-type NavLink = { to: string; label: string; comingSoon?: boolean };
-
-const NAV_OPERATIONS: NavLink[] = [
-  { to: "/", label: "Trip Efficiency" },
-  { to: "/routes", label: "Route Intelligence" },
-  { to: "/segments", label: "Segment Risk" },
-  { to: "/drivers", label: "Driver Intelligence" },
-  { to: "/battery-cycles", label: "Operational Efficiency" },
-];
-
-const NAV_CHARGING: NavLink[] = [
-  { to: "/charging", label: "Command Center" },
-  { to: "/intelligence", label: "Charging Intelligence" },
-];
-
-const NAV_OTHER: NavLink[] = [
-  { to: "/launcher", label: "App Launcher" },
-  { to: "/mis", label: "Daily reports", comingSoon: true },
-  { to: "/data-sync", label: "Data Sync" },
-];
-
-const NAV_READINESS: NavLink = { to: "/readiness", label: "Site Readiness" };
-const NAV_ESG: NavLink = { to: "/esg", label: "ESG" };
-
-function isActive(path: string, to: string) {
-  if (to === "/") return path === "/";
-  return path === to || path.startsWith(`${to}/`);
-}
-
-function isGroupActive(path: string, items: NavLink[]) {
-  return items.some((n) => isActive(path, n.to));
-}
-
-/** Disabled nav item — no navigation. */
-function ComingSoonNavItem({ label }: { label: string }) {
-  return (
-    <span
-      aria-disabled="true"
-      className="inline-flex shrink-0 cursor-not-allowed items-center rounded-lg px-2.5 py-2 text-[12px] font-medium text-muted-foreground/55"
-    >
-      {label}
-    </span>
-  );
-}
-
-function NavDropdown({
-  label,
-  items,
-  path,
-  comingSoon = false,
-}: {
-  label: string;
-  items: NavLink[];
-  path: string;
-  comingSoon?: boolean;
-}) {
-  if (comingSoon) {
-    return (
-      <span
-        aria-disabled="true"
-        className="inline-flex shrink-0 cursor-not-allowed items-center gap-1 rounded-lg px-2.5 py-2 text-[12px] font-medium text-muted-foreground/55"
-      >
-        {label}
-        <ChevronDown className="h-3 w-3 opacity-40" />
-      </span>
-    );
-  }
-
-  const active = isGroupActive(path, items);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            "inline-flex items-center gap-1 rounded-lg px-3 py-2 text-[12.5px] font-medium transition-colors",
-            active
-              ? "nav-pill-active"
-              : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-          )}
-        >
-          {label}
-          <ChevronDown className="h-3.5 w-3.5 opacity-60" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-[200px]">
-        {items.map((item) =>
-          item.comingSoon ? (
-            <DropdownMenuItem
-              key={item.to}
-              disabled
-              className="cursor-not-allowed justify-between opacity-60"
-            >
-              {item.label}
-            </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem key={item.to} asChild>
-              <Link to={item.to} className="w-full cursor-pointer">
-                {item.label}
-              </Link>
-            </DropdownMenuItem>
-          ),
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function MobileNavGroup({ title, items, path }: { title: string; items: NavLink[]; path: string }) {
-  return (
-    <div className="pt-2">
-      <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-        {title}
-      </div>
-      {items.map((n) =>
-        n.comingSoon ? (
-          <span
-            key={n.to}
-            aria-disabled="true"
-            className="flex cursor-not-allowed items-center rounded-lg px-3 py-2.5 text-[13px] font-medium text-muted-foreground/55"
-          >
-            {n.label}
-          </span>
-        ) : (
-          <Link
-            key={n.to}
-            to={n.to}
-            className={cn(
-              "block rounded-lg px-3 py-2.5 text-[13px] font-medium",
-              isActive(path, n.to) ? "nav-pill-active" : "text-muted-foreground",
-            )}
-          >
-            {n.label}
-          </Link>
-        ),
-      )}
-    </div>
-  );
-}
+import { clearCurrentUser, getCurrentUser, type AuthUser } from "@/lib/auth";
 
 export function AppNav() {
   const { dark, toggle } = useTheme();
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const [mobileOpen, setMobileOpen] = useState(false);
-  // Start permissive so SSR and first client render match, then refine on mount.
-  const [canDataSync, setCanDataSync] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
 
   useEffect(() => {
-    setMobileOpen(false);
+    setUser(getCurrentUser());
   }, [path]);
-
-  useEffect(() => {
-    const current = getCurrentUser();
-    setUser(current);
-    setCanDataSync(canAccessDataSync(current));
-  }, [path]);
-
-  const navOther = canDataSync ? NAV_OTHER : NAV_OTHER.filter((n) => n.to !== "/data-sync");
 
   const handleSignOut = () => {
     clearCurrentUser();
@@ -192,92 +31,18 @@ export function AppNav() {
     void navigate({ to: "/login" });
   };
 
-  const openCommand = () => window.dispatchEvent(new CustomEvent("voltline:open-command"));
-
   return (
     <header className="sticky top-0 z-40 border-b border-border/50 glass">
-      <div className="mx-auto flex h-[4.25rem] max-w-[1600px] items-center gap-2 px-4 lg:px-6">
-        <Link to="/" className="group flex shrink-0 items-center gap-3">
-          <img
-            src="/favicon.png"
-            alt="Transvolt Mobility"
-            className="h-8 w-auto opacity-95 transition-transform group-hover:scale-[1.02]"
-          />
-          <div className="hidden leading-tight sm:block">
-            <div className="text-[14px] font-semibold tracking-tight">Voltline</div>
-            <div className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-              EV Fleet Intelligence
-            </div>
-          </div>
+      <div className="mx-auto flex h-[4.25rem] max-w-[1600px] items-center gap-3 px-4 lg:px-6">
+        <Link
+          to="/esg"
+          className="group flex shrink-0 items-center gap-3"
+          aria-label="Transvolt ESG home"
+        >
+          <TransvoltLogo className="h-[18px] transition-opacity group-hover:opacity-80" />
         </Link>
 
-        <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto lg:flex">
-          <NavDropdown label="Operations" items={NAV_OPERATIONS} path={path} comingSoon={true} />
-
-          <ComingSoonNavItem label={NAV_READINESS.label} />
-
-          <Link
-            to={NAV_ESG.to}
-            className={cn(
-              "shrink-0 rounded-lg px-2.5 py-2 text-[12px] font-medium",
-              isActive(path, NAV_ESG.to)
-                ? "nav-pill-active"
-                : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-            )}
-          >
-            {NAV_ESG.label}
-          </Link>
-
-          <NavDropdown label="Charging" items={NAV_CHARGING} path={path} comingSoon={true} />
-
-          {navOther.map((n) =>
-            n.comingSoon ? (
-              <ComingSoonNavItem key={n.to} label={n.label} />
-            ) : (
-              <Link
-                key={n.to}
-                to={n.to}
-                className={cn(
-                  "shrink-0 rounded-lg px-2.5 py-2 text-[12px] font-medium",
-                  isActive(path, n.to)
-                    ? "nav-pill-active"
-                    : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-                )}
-              >
-                {n.label}
-              </Link>
-            ),
-          )}
-        </nav>
-
         <div className="ml-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={openCommand}
-            className="hidden items-center gap-2 rounded-xl border border-border/60 bg-card/50 px-3 py-2 text-[12px] text-muted-foreground transition-colors hover:border-primary/30 hover:bg-card/80 hover:text-foreground md:flex"
-          >
-            <Search className="h-3.5 w-3.5 shrink-0" />
-            <span className="max-w-[140px] truncate">Search…</span>
-            <kbd className="ml-1 inline-flex items-center gap-0.5 rounded-md border border-border/50 bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-              <Command className="h-2.5 w-2.5" />K
-            </kbd>
-          </button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="hidden h-9 gap-1.5 rounded-xl border-border/60 bg-card/50 text-[12px] sm:inline-flex"
-          >
-            <Download className="h-3.5 w-3.5" /> Export
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-9 w-9 rounded-xl lg:hidden"
-            onClick={() => setMobileOpen((v) => !v)}
-            aria-label={mobileOpen ? "Close menu" : "Open menu"}
-          >
-            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -332,59 +97,6 @@ export function AppNav() {
           )}
         </div>
       </div>
-
-      {mobileOpen && (
-        <nav className="border-t border-border/50 px-4 py-3 lg:hidden flex flex-col gap-1">
-          {/* Operations */}
-          <span
-            key="ops-mobile"
-            aria-disabled="true"
-            className="flex cursor-not-allowed items-center rounded-lg px-3 py-2.5 text-[13px] font-medium text-muted-foreground/55"
-          >
-            <span>Operations</span>
-          </span>
-
-          {/* Site Readiness */}
-          <span
-            key="readiness-mobile"
-            aria-disabled="true"
-            className="flex cursor-not-allowed items-center rounded-lg px-3 py-2.5 text-[13px] font-medium text-muted-foreground/55"
-          >
-            <span>Site Readiness</span>
-          </span>
-
-          {/* ESG */}
-          <Link
-            key="esg-mobile"
-            to={NAV_ESG.to}
-            className={cn(
-              "block rounded-lg px-3 py-2.5 text-[13px] font-medium",
-              isActive(path, NAV_ESG.to) ? "nav-pill-active" : "text-muted-foreground",
-            )}
-          >
-            {NAV_ESG.label}
-          </Link>
-
-          {/* Charging */}
-          <span
-            key="charging-mobile"
-            aria-disabled="true"
-            className="flex cursor-not-allowed items-center rounded-lg px-3 py-2.5 text-[13px] font-medium text-muted-foreground/55"
-          >
-            <span>Charging</span>
-          </span>
-
-          {/* More items */}
-          <MobileNavGroup title="More" items={navOther} path={path} />
-          <button
-            type="button"
-            onClick={openCommand}
-            className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-[13px] text-muted-foreground"
-          >
-            <Search className="h-4 w-4" /> Search…
-          </button>
-        </nav>
-      )}
     </header>
   );
 }
