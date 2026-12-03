@@ -22,7 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   BRANCHES,
   COMPLIANCE_TYPES,
-  TEAM_ROLES,
+  allTeamRoles,
   type Branch,
   type ComplianceType,
   type ItemDraft,
@@ -309,11 +309,13 @@ export function ComplianceDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {TEAM_ROLES.map((r) => (
-                        <SelectItem key={r.key} value={r.key}>
-                          {r.label}
-                        </SelectItem>
-                      ))}
+                      {allTeamRoles(sites.state)
+                        .filter((r) => r.active || r.key === v.ownerRole)
+                        .map((r) => (
+                          <SelectItem key={r.key} value={r.key}>
+                            {r.active ? r.label : `${r.label} (switched off)`}
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
                 </div>

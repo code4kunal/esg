@@ -40,6 +40,9 @@ COPY .claude/work/SCHEMA_0019_investors.sql ./.claude/work/SCHEMA_0019_investors
 COPY .claude/work/SCHEMA_0020_inspection_checklist.sql ./.claude/work/SCHEMA_0020_inspection_checklist.sql
 COPY .claude/work/SCHEMA_0021_access_roles.sql ./.claude/work/SCHEMA_0021_access_roles.sql
 COPY .claude/work/SCHEMA_0022_siteops_access.sql ./.claude/work/SCHEMA_0022_siteops_access.sql
+COPY .claude/work/SCHEMA_0023_site_both_types.sql ./.claude/work/SCHEMA_0023_site_both_types.sql
+COPY .claude/work/SCHEMA_0024_org_roles.sql ./.claude/work/SCHEMA_0024_org_roles.sql
+COPY .claude/work/SCHEMA_0025_team_roles.sql ./.claude/work/SCHEMA_0025_team_roles.sql
 RUN cd backend && uv sync --no-dev --locked
 
 WORKDIR /app/backend

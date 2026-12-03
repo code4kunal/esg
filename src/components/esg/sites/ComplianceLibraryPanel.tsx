@@ -26,7 +26,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import {
-  TEAM_ROLES,
+  teamRolesOf,
   teamRoleLabel,
   type ComplianceItem,
   type ItemDraft,
@@ -626,7 +626,7 @@ export function ComplianceLibraryPanel() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {TEAM_ROLES.map((r) => (
+                    {teamRolesOf(sites.state).map((r) => (
                       <SelectItem key={r.key} value={r.key}>
                         {r.label}
                       </SelectItem>

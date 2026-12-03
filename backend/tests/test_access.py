@@ -26,23 +26,30 @@ async def test_roles_seeded(async_client, db_conn):
     roles = {r["key"]: set(r["permissions"]) for r in body["roles"]}
     assert set(roles) == {
         "admin",
-        "esg_team",
-        "approver",
-        "reviewer",
+        "esg_lead",
+        "esg_champion",
         "project_manager",
-        "site_manager",
-        "hse",
-        "data_contributor",
-        "legal",
+        "legal_head",
+        "safety_head",
+        "finance_manager",
+        "hr_compliance",
+        "mis_head",
+        "ohs_officer",
+        "ohs_trainer",
+        "site_hr_officer",
+        "finance_officer",
+        "engg_maintenance",
+        "it_support",
     }
     assert (
-        "access.manage" in roles["admin"] and "access.manage" not in roles["esg_team"]
+        "access.manage" in roles["admin"] and "access.manage" not in roles["esg_lead"]
     )
-    assert roles["esg_team"] == set(body["permissions"]) - {"access.manage"}
-    assert "monitoring.record" in roles["site_manager"]
-    assert "lifecycle.edit" not in roles["site_manager"]
+    assert roles["esg_lead"] == set(body["permissions"]) - {"access.manage"}
+    assert "monitoring.record" in roles["ohs_officer"]
+    assert "lifecycle.edit" not in roles["ohs_officer"]
     assert (
-        "data.approve" in roles["approver"] and "data.approve" not in roles["reviewer"]
+        "data.approve" in roles["finance_manager"]
+        and "data.approve" not in roles["mis_head"]
     )
 
 
@@ -64,7 +71,7 @@ async def test_grant_scope_and_sign_in(async_client, db_conn, ea_platform_spy):
             "email": "Priya.Nair@transvolt.in",
             "name": "Priya Nair",
             "siteopsUserId": "so-42",
-            "roleKey": "site_manager",
+            "roleKey": "ohs_officer",
             "siteRef": siteops_site,
         },
     )
@@ -74,11 +81,11 @@ async def test_grant_scope_and_sign_in(async_client, db_conn, ea_platform_spy):
         user["username"] == "priya.nair" and user["email"] == "priya.nair@transvolt.in"
     )
     (grant,) = user["grants"]
-    assert grant["roleKey"] == "site_manager" and grant["siteRef"] == siteops_site
+    assert grant["roleKey"] == "ohs_officer" and grant["siteRef"] == siteops_site
     assert grant["siteName"]
 
     # same role + scope twice → 409; project and site together → 422
-    again = {"roleKey": "site_manager", "siteRef": siteops_site}
+    again = {"roleKey": "ohs_officer", "siteRef": siteops_site}
     resp = await async_client.post(
         f"{API}/access/users/{user['id']}/grants", headers=h, json=again
     )
@@ -86,13 +93,13 @@ async def test_grant_scope_and_sign_in(async_client, db_conn, ea_platform_spy):
     resp = await async_client.post(
         f"{API}/access/users/{user['id']}/grants",
         headers=h,
-        json={"roleKey": "hse", "siteRef": siteops_site, "projectRef": "p"},
+        json={"roleKey": "ohs_trainer", "siteRef": siteops_site, "projectRef": "p"},
     )
     assert resp.status_code == 422
     resp = await async_client.post(
         f"{API}/access/users/{user['id']}/grants",
         headers=h,
-        json={"roleKey": "hse", "siteRef": "not-in-esg"},
+        json={"roleKey": "ohs_trainer", "siteRef": "not-in-esg"},
     )
     assert resp.status_code == 422
 
@@ -100,7 +107,7 @@ async def test_grant_scope_and_sign_in(async_client, db_conn, ea_platform_spy):
     ph = await _exchange(async_client)
     assert ph is not None
     me = (await async_client.get(f"{API}/auth/whoami", headers=ph)).json()
-    assert me["role"] == "site_manager"
+    assert me["role"] == "hse"
     assert {"site.view", "monitoring.record", "data.enter"} <= set(me["permissions"])
     assert "lifecycle.edit" not in me["permissions"]
     assert (
@@ -167,7 +174,7 @@ async def test_admin_guards(async_client, db_conn, ea_platform_spy):
     resp = await async_client.post(
         f"{API}/access/users/{priya['id']}/grants",
         headers=h,
-        json={"roleKey": "reviewer"},
+        json={"roleKey": "mis_head"},
     )
     assert resp.status_code == 201
     resp = await async_client.patch(
@@ -185,7 +192,12 @@ async def test_site_limits(async_client, db_conn, ea_platform_spy):
     h = await _admin(async_client, db_conn)
     state = await _state(async_client, h)
     a = await _onboard(
-        async_client, h, state, projectRef="p-north", projectName="North", siteopsId="so-a"
+        async_client,
+        h,
+        state,
+        projectRef="p-north",
+        projectName="North",
+        siteopsId="so-a",
     )
     b = await _onboard(
         async_client,
@@ -228,7 +240,9 @@ async def test_site_limits(async_client, db_conn, ea_platform_spy):
     ).status_code == 200
     resp = await async_client.get(f"{API}/sites/{b}/inspection-checklist", headers=ph)
     assert resp.status_code == 403 and "outside" in resp.text
-    resp = await async_client.get(f"{API}/reports/monthly?fy=2026&siteId={b}", headers=ph)
+    resp = await async_client.get(
+        f"{API}/reports/monthly?fy=2026&siteId={b}", headers=ph
+    )
     assert resp.status_code == 403
     resp = await async_client.post(
         f"{API}/sites/{b}/findings",

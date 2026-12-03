@@ -26,6 +26,7 @@ import {
   docTypeLabel,
   companyLabel,
   personName,
+  allTeamRoles,
   teamRoleLabel,
   type ComplianceDocument,
   type DocType,
@@ -210,7 +211,9 @@ export function ComplianceDrawer({
           <dt className="text-muted-foreground">Owner</dt>
           <dd>
             {sc.ownerName || personName(sc.ownerId)}{" "}
-            <span className="text-muted-foreground">({teamRoleLabel(item.ownerRole)})</span>
+            <span className="text-muted-foreground">
+              ({teamRoleLabel(item.ownerRole, allTeamRoles(sites.state))})
+            </span>
           </dd>
           <dt className="text-muted-foreground">Validity</dt>
           <dd>{item.hasExpiry ? `${item.validityMonths ?? "—"} months` : "No expiry"}</dd>

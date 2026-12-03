@@ -6,12 +6,20 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 from pydantic.alias_generators import to_camel
 
-TeamRole = Literal["site_manager", "project_manager", "hse", "esg", "legal"]
+# A site team role key from Setup -> Team roles (esg_team_roles.key).
+TeamRole = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{1,40}$")]
 SiteStage = Literal["construction", "operational"]
 ItemScope = Literal["site", "company"]
 RequiredFrom = Literal["onboarding", "cod"]
@@ -128,13 +136,17 @@ class OnboardSiteIn(CamelModel):
     location: str | None = None
     project_ref: str | None = None
     project_name: str | None = None
-    entity_id: str = NonBlank  # SiteOps company id (Organisation → Company → Project → Site)
+    entity_id: str = (
+        NonBlank  # SiteOps company id (Organisation → Company → Project → Site)
+    )
     company_name: str | None = None
     # SiteOps organisation (the parent company). When set, it also gets a
     # company-level checklist — the "Group" holder. Must differ from entity_id.
     organisation_ref: str | None = None
     organisation_name: str | None = None
-    site_type_id: uuid.UUID
+    site_type_id: uuid.UUID  # the MAIN type: decides the lifecycle path
+    # further types (e.g. Brownfield + Greenfield); the checklist covers all
+    also_site_type_ids: list[uuid.UUID] = []
     stage: SiteStage
     cod_date: date | None = None
     team: dict[TeamRole, TeamMember]
@@ -149,7 +161,9 @@ class OnboardSiteIn(CamelModel):
             raise ValueError("an ESG owner (team.esg) is required")
         for item_id, reason in self.na_reasons.items():
             if not reason.strip():
-                raise ValueError(f"a reason is required to mark item {item_id} not applicable")
+                raise ValueError(
+                    f"a reason is required to mark item {item_id} not applicable"
+                )
         return self
 
 
@@ -191,3 +205,15 @@ class UploadIn(CamelModel):
 
 class ReasonIn(CamelModel):
     reason: str = NonBlank
+
+
+class TeamRoleIn(CamelModel):
+    label: str = Field(min_length=1, max_length=80)
+    required: bool = False
+
+
+class TeamRolePatch(CamelModel):
+    label: str | None = Field(default=None, min_length=1, max_length=80)
+    required: bool | None = None
+    sort: int | None = None
+    active: bool | None = None

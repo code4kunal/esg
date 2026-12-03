@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { PersonPicker } from "./PersonPicker";
-import { TEAM_ROLES, type SiteDraft, type SiteStage, type TeamRole } from "@/lib/esg-sites";
+import { teamRolesOf, type SiteDraft, type SiteStage, type TeamRole } from "@/lib/esg-sites";
 import { useSiteOpsSites, type SiteOpsSite } from "@/lib/esg-siteops";
 import { useEsg } from "../primitives";
 
@@ -91,9 +91,21 @@ export function OnboardSiteWizard({
     setDraft((d) => ({ ...d, [k]: val }));
 
   const applicable = useMemo(
-    () => (draft.siteTypeId ? sites.previewChecklist(draft.siteTypeId) : []),
-    [draft.siteTypeId, sites],
+    () => (draft.siteTypeId ? sites.previewChecklist(draft.siteTypeId, draft.alsoSiteTypeIds) : []),
+    [draft.siteTypeId, draft.alsoSiteTypeIds, sites],
   );
+  // Site types offered; "all of them together" when there is more than one.
+  const activeTypes = state.siteTypes.filter((t) => t.active);
+  const isCombined = (draft.alsoSiteTypeIds?.length ?? 0) > 0;
+  const pickTypes = (main: string, combined: boolean) => {
+    setDraft((d) => ({
+      ...d,
+      siteTypeId: main,
+      alsoSiteTypeIds: combined ? activeTypes.map((t) => t.id).filter((id) => id !== main) : [],
+    }));
+    setExcluded({});
+    setExtra([]);
+  };
   const extraCandidates = useMemo(
     () =>
       state.items.filter(
@@ -120,7 +132,7 @@ export function OnboardSiteWizard({
       draft.entityId !== "" &&
       (draft.stage === "operational" || !!draft.codDate), // under construction needs a planned COD
     draft.siteTypeId !== "",
-    !!draft.team.site_manager && !!draft.team.esg,
+    teamRolesOf(state).every((r) => !r.required || !!draft.team[r.key]),
     Object.values(excluded).every((r) => r.trim() !== ""),
   ];
 
@@ -345,23 +357,25 @@ export function OnboardSiteWizard({
         )}
 
         {step === 1 && (
-          <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Site type">
-            {state.siteTypes
-              .filter((t) => t.active)
-              .map((t) => {
+          <div className="space-y-3">
+            <div
+              className={cn(
+                "grid gap-3",
+                activeTypes.length > 1 ? "sm:grid-cols-3" : "sm:grid-cols-2",
+              )}
+              role="radiogroup"
+              aria-label="Site type"
+            >
+              {activeTypes.map((t) => {
                 const n = sites.previewChecklist(t.id).length;
-                const on = draft.siteTypeId === t.id;
+                const on = draft.siteTypeId === t.id && !isCombined;
                 return (
                   <button
                     key={t.id}
                     type="button"
                     role="radio"
                     aria-checked={on}
-                    onClick={() => {
-                      set("siteTypeId", t.id);
-                      setExcluded({});
-                      setExtra([]);
-                    }}
+                    onClick={() => pickTypes(t.id, false)}
                     className={cn(
                       "rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                       on ? "border-primary bg-primary/5" : "border-border/60 hover:bg-muted/30",
@@ -375,18 +389,93 @@ export function OnboardSiteWizard({
                   </button>
                 );
               })}
+              {activeTypes.length > 1 && (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={isCombined}
+                  onClick={() =>
+                    pickTypes(
+                      activeTypes.some((t) => t.id === draft.siteTypeId)
+                        ? draft.siteTypeId
+                        : activeTypes[0].id,
+                      true,
+                    )
+                  }
+                  className={cn(
+                    "rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                    isCombined
+                      ? "border-primary bg-primary/5"
+                      : "border-border/60 hover:bg-muted/30",
+                  )}
+                >
+                  <div className="text-[14px] font-semibold">
+                    {activeTypes.map((t) => t.label).join(" + ")}
+                  </div>
+                  <div className="mt-1 text-[12px] text-muted-foreground">
+                    Both apply — e.g. an existing site being expanded. Gets the compliances of every
+                    type.
+                  </div>
+                  <div className="num mt-3 text-[12px] font-medium text-primary">
+                    {
+                      sites.previewChecklist(
+                        activeTypes[0].id,
+                        activeTypes.slice(1).map((t) => t.id),
+                      ).length
+                    }{" "}
+                    compliances apply
+                  </div>
+                </button>
+              )}
+            </div>
+            {isCombined && (
+              <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
+                <p className="text-[12.5px] font-medium">Main assessment path</p>
+                <p className="mb-2 text-[11.5px] text-muted-foreground">
+                  The lifecycle follows one path. Pick the one that leads for this site.
+                </p>
+                <div
+                  className="flex flex-wrap gap-2"
+                  role="radiogroup"
+                  aria-label="Main assessment path"
+                >
+                  {activeTypes.map((t) => {
+                    const on = draft.siteTypeId === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => pickTypes(t.id, true)}
+                        className={cn(
+                          "rounded-lg border px-3 py-1.5 text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                          on
+                            ? "border-primary bg-primary/10 font-medium text-foreground"
+                            : "border-border/60 text-muted-foreground hover:bg-muted/40",
+                        )}
+                      >
+                        {t.assessmentPath || t.label}{" "}
+                        <span className="text-muted-foreground">({t.label})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
         {step === 2 && (
           <div className="space-y-3">
             <p className="text-[12px] text-muted-foreground">
-              Each compliance is owned by one of these people. Site manager and ESG owner are
-              required.
+              Each compliance is owned by one of these people; anything without a person here goes
+              to the ESG owner. Roles marked * are required. The roles are managed in Setup → Team
+              roles.
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {TEAM_ROLES.map((r) => (
-                <Field key={r.key} label={r.label} id={`t-${r.key}`}>
+              {teamRolesOf(state).map((r) => (
+                <Field key={r.key} label={r.required ? `${r.label} *` : r.label} id={`t-${r.key}`}>
                   <PersonPicker
                     id={`t-${r.key}`}
                     siteopsSiteId={draft.siteopsId}

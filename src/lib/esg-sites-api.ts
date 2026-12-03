@@ -121,8 +121,18 @@ export function useApiSitesWorkflow(enabled: boolean): SitesWorkflow {
         const sc = state.siteCompliances.find((x) => x.id === id);
         return sc ? deriveView(sc, state) : null;
       },
-      previewChecklist: (siteTypeId) => applicableItems(state.items, siteTypeId),
+      previewChecklist: (siteTypeId, also) => applicableItems(state.items, siteTypeId, also),
 
+      saveTeamRole: (r) =>
+        write(async () => {
+          const { key, ...body } = r;
+          if (key) await esgApi.patch(`/masters/team-roles/${key}`, body);
+          else
+            await esgApi.post("/masters/team-roles", {
+              label: body.label,
+              required: !!body.required,
+            });
+        }),
       saveSiteType: (t: Omit<SiteType, "id"> & { id?: string }) =>
         write(async () => {
           const body = {
@@ -215,6 +225,7 @@ export function useApiSitesWorkflow(enabled: boolean): SitesWorkflow {
             organisationRef: draft.organisationRef ?? null,
             organisationName: draft.organisationName ?? null,
             siteTypeId: draft.siteTypeId,
+            alsoSiteTypeIds: draft.alsoSiteTypeIds ?? [],
             stage: draft.stage,
             codDate: draft.codDate || null,
             team,

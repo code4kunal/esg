@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import {
   complianceTypeLabel,
   itemBranch,
+  allTeamRoles,
   teamRoleLabel,
   type ComplianceItem,
 } from "@/lib/esg-sites";
@@ -249,7 +250,7 @@ export function ComplianceListPanel() {
                     )}
                   </td>
                   <td className="px-3 py-2.5 text-[12px] text-muted-foreground">
-                    {teamRoleLabel(i.ownerRole)}
+                    {teamRoleLabel(i.ownerRole, allTeamRoles(sites.state))}
                   </td>
                   <td className="num px-3 py-2.5 text-right text-[12px] text-muted-foreground">
                     {(() => {

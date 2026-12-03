@@ -247,7 +247,9 @@ function GrantForm({
   onCancel: () => void;
 }) {
   const [person, setPerson] = useState<SiteOpsPerson | null>(null);
-  const [roleKey, setRoleKey] = useState("site_manager");
+  const [roleKey, setRoleKey] = useState(
+    () => opts.roles.find((r) => r.key !== "admin")?.key ?? opts.roles[0]?.key ?? "",
+  );
   const [limit, setLimit] = useState<"all" | "project" | "site">("all");
   const [projectRef, setProjectRef] = useState("");
   const [siteRef, setSiteRef] = useState("");
