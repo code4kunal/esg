@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { useEsg } from "../primitives";
-import { Segmented } from "../Segmented";
 import { SiteTypesPanel } from "../sites/ComplianceLibraryPanel";
 import { DataSourceNotice } from "../sites/SitesTab";
 import { CategoriesPanel } from "./CategoriesPanel";
@@ -83,82 +82,82 @@ export function SetupTab() {
     <div className="space-y-4">
       <DataSourceNotice />
 
-      <div>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-[17px] font-semibold tracking-tight">Setup</h2>
         <p className="text-[12.5px] text-muted-foreground">
-          Set these up once. When a site is added in <span className="font-medium">Sites</span>, its
-          checklist is built from them automatically.
+          Set these up once — when a site is added in <span className="font-medium">Sites</span>,
+          its checklist is built from them automatically.
         </p>
       </div>
 
-      {/* phone / tablet: compact step switcher */}
-      <div className="lg:hidden">
-        <Segmented<Step>
-          ariaLabel="Setup step"
-          value={step}
-          onChange={setStep}
-          className="w-full [&>button]:flex-1"
-          options={steps.map((s) => ({ key: s.key, label: `${s.n}. ${s.title}` }))}
-        />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-        {/* desktop: step menu */}
-        <nav aria-label="Setup steps" className="hidden lg:block">
-          <ol className="space-y-1.5">
-            {steps.map((s) => {
-              const on = s.key === step;
-              return (
-                <li key={s.key}>
-                  <button
-                    type="button"
-                    onClick={() => setStep(s.key)}
-                    aria-current={on ? "step" : undefined}
+      {/* steps across the top; scrolls sideways on narrow screens */}
+      <nav aria-label="Setup steps" className="-mx-1 overflow-x-auto px-1 pb-1">
+        <ol
+          className="flex min-w-max gap-2 lg:grid lg:min-w-0 lg:[grid-template-columns:var(--setup-cols)]"
+          style={
+            { "--setup-cols": `repeat(${steps.length}, minmax(0, 1fr))` } as React.CSSProperties
+          }
+        >
+          {steps.map((s) => {
+            const on = s.key === step;
+            return (
+              <li key={s.key} className="w-[190px] lg:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setStep(s.key)}
+                  aria-current={on ? "step" : undefined}
+                  title={`${s.title} — ${s.summary}`}
+                  className={cn(
+                    "group relative flex h-full w-full items-start gap-2.5 overflow-hidden rounded-xl border px-3 py-2.5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                    on
+                      ? "border-primary/50 bg-primary/[0.06] shadow-sm"
+                      : "border-border/60 bg-card/60 hover:border-primary/30 hover:bg-card",
+                  )}
+                >
+                  {on && (
+                    <span className="absolute inset-x-0 bottom-0 h-[3px] bg-primary" aria-hidden />
+                  )}
+                  <span
                     className={cn(
-                      "flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                      "grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11.5px] font-semibold transition-colors",
                       on
-                        ? "border-primary/50 bg-primary/5"
-                        : "border-transparent hover:bg-muted/40",
+                        ? "bg-primary text-primary-foreground"
+                        : s.done
+                          ? "bg-success/15 text-success"
+                          : "bg-muted text-muted-foreground",
                     )}
+                    aria-hidden
                   >
+                    {s.n}
+                  </span>
+                  <span className="min-w-0">
                     <span
                       className={cn(
-                        "mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-[12px] font-semibold",
-                        on
-                          ? "bg-primary text-primary-foreground"
-                          : s.done
-                            ? "bg-success/15 text-success"
-                            : "bg-muted text-muted-foreground",
+                        "block text-[12.5px] leading-tight",
+                        on ? "font-semibold text-foreground" : "font-medium",
                       )}
-                      aria-hidden
                     >
-                      {s.n}
+                      {s.title}
                     </span>
-                    <span className="min-w-0">
-                      <span className="block text-[13px] font-medium">{s.title}</span>
-                      <span className="block text-[11.5px] leading-snug text-muted-foreground">
-                        {s.summary}
-                      </span>
+                    <span className="mt-0.5 line-clamp-1 text-[11px] leading-snug text-muted-foreground">
+                      {s.summary}
                     </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-          <p className="mt-4 px-3 text-[11.5px] leading-relaxed text-muted-foreground">
-            Coming next in Setup: GHG factors, glossary.
-          </p>
-        </nav>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
 
-        <div className="min-w-0">
-          {step === "types" && <SiteTypesPanel />}
-          {step === "categories" && <CategoriesPanel />}
-          {step === "compliances" && <ComplianceListPanel />}
-          {step === "alerts" && <AlertsPanel />}
-          {step === "inspection" && <InspectionChecklistPanel />}
-          {step === "investors" && <InvestorsPanel />}
-          {step === "access" && <UsersAccessPanel />}
-        </div>
+      <div>
+        {step === "types" && <SiteTypesPanel />}
+        {step === "categories" && <CategoriesPanel />}
+        {step === "compliances" && <ComplianceListPanel />}
+        {step === "alerts" && <AlertsPanel />}
+        {step === "inspection" && <InspectionChecklistPanel />}
+        {step === "investors" && <InvestorsPanel />}
+        {step === "access" && <UsersAccessPanel />}
       </div>
     </div>
   );

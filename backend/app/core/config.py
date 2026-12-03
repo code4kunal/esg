@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     # ANY SiteOps user in — keep it for local/dev until that flag exists.
     ESG_AUTO_PROVISION_ADMIN: bool = False
 
+    # SiteOps service-to-service key (same as cleaning-service). Used to push
+    # ESG's permission list to SiteOps on startup
+    # (POST /access-control/permissions/sync). Unset = no sync (local/tests).
+    SERVICE_API_KEY: str | None = None
+    SERVICE_API_KEY_HEADER: str = "X-Service-Key"
+
     # SPEC.md §5.8a — presigned S3-compatible uploads. S3_ENDPOINT_URL unset
     # means real AWS; set it to point at LocalStack/MinIO otherwise.
     # S3_ACCESS_KEY_ID/S3_SECRET_ACCESS_KEY are OPTIONAL and default to None —

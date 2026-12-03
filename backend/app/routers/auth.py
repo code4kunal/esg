@@ -12,6 +12,7 @@ import secrets
 from typing import Annotated
 
 import httpx
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +25,7 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
+from app.core.siteops_permissions import flatten, has_esg_access
 from app.db.session import get_db
 from app.schemas.auth import (
     LoginRequest,
@@ -106,26 +108,118 @@ async def microsoft_exchange(
         ) from exc
     username = email.split("@")[0].lower()
 
+    # ESG access maintained in SiteOps: the person's permissions, roles and
+    # site / project assignments (core/siteops_permissions.py).
+    snap = _siteops_snapshot(me, body.ea_platform_token)
+    in_siteops = has_esg_access(snap["permissions"], snap["roles"])
+
     row = (
         (
             await session.execute(
-                text("SELECT id FROM esg_users WHERE username = :u AND active"),
+                text("SELECT id, active FROM esg_users WHERE username = :u"),
                 {"u": username},
             )
         )
         .mappings()
         .first()
     )
+    if row is not None and not row["active"]:
+        # switched off in Setup → Users & access: that wins over SiteOps
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "no ESG account provisioned for this user — contact your admin",
+        )
     if row is None:
-        if not settings.ESG_AUTO_PROVISION_ADMIN:
-            # AC-3b: no auto-provisioning from Microsoft identity, by default.
+        if in_siteops:
+            user_id = await _create_siteops_user(session, me, email, username)
+        elif settings.ESG_AUTO_PROVISION_ADMIN:
+            user_id = await _provision_siteops_admin(session, me, email, username)
+        else:
+            # AC-3b: no ESG permission in SiteOps and no ESG account.
             raise HTTPException(
                 status.HTTP_404_NOT_FOUND,
                 "no ESG account provisioned for this user — contact your admin",
             )
-        user_id = await _provision_siteops_admin(session, me, email, username)
-        return TokenResponse(token=create_access_token(user_id))
-    return TokenResponse(token=create_access_token(row["id"]))
+    else:
+        user_id = row["id"]
+    await _store_snapshot(session, user_id, snap)
+    await session.commit()
+    return TokenResponse(token=create_access_token(user_id))
+
+
+def _names(value: object) -> list[str]:
+    """Role / id lists from SiteOps: strings, numbers or {name|id} objects."""
+    out: list[str] = []
+    if isinstance(value, list):
+        for v in value:
+            if isinstance(v, dict):
+                v = v.get("name") or v.get("id")
+            if v is not None and str(v).strip():
+                out.append(str(v).strip())
+    return out
+
+
+def _siteops_snapshot(me: dict, siteops_token: str) -> dict[str, list[str]]:
+    """Permissions / roles / sites from SiteOps /auth/me, filled in from the
+    SiteOps token's claims (its signature was already checked by /auth/me)."""
+    try:
+        claims = jwt.decode(siteops_token, options={"verify_signature": False})
+    except jwt.PyJWTError:
+        claims = {}
+    perms = flatten(me.get("permissions_by_resource")) or flatten(me.get("permissions"))
+    if not perms:
+        perms = flatten(claims.get("permissions"))
+    return {
+        "permissions": sorted(set(perms)),
+        "roles": _names(me.get("roles")) or _names(claims.get("roles")),
+        "site_ids": _names(me.get("site_ids")) or _names(claims.get("site_ids")),
+        "project_ids": _names(me.get("project_ids"))
+        or _names(claims.get("project_ids")),
+    }
+
+
+async def _store_snapshot(session: AsyncSession, user_id, snap: dict[str, list[str]]):
+    await session.execute(
+        text(
+            "UPDATE esg_users SET siteops_permissions = :p, siteops_roles = :r, "
+            "siteops_site_ids = :s, siteops_project_ids = :pr, "
+            "siteops_synced_at = now() WHERE id = :id"
+        ),
+        {
+            "p": snap["permissions"],
+            "r": snap["roles"],
+            "s": snap["site_ids"],
+            "pr": snap["project_ids"],
+            "id": user_id,
+        },
+    )
+
+
+async def _create_siteops_user(
+    session: AsyncSession, me: dict, email: str, username: str
+):
+    """First sign-in of someone with ESG permissions in SiteOps: an ESG account
+    with no local role — their access comes from SiteOps."""
+    display_name = (
+        me.get("full_name") or me.get("name") or me.get("user_name") or username
+    )
+    siteops_id = me.get("id") or me.get("user_id") or me.get("sub")
+    return (
+        await session.execute(
+            text(
+                "INSERT INTO esg_users "
+                "(username, password_hash, display_name, email, siteops_user_id) "
+                "VALUES (:u, :pw, :dn, :email, :sid) RETURNING id"
+            ),
+            {
+                "u": username,
+                "pw": hash_password(secrets.token_urlsafe(32)),
+                "dn": display_name,
+                "email": email,
+                "sid": str(siteops_id) if siteops_id is not None else None,
+            },
+        )
+    ).scalar_one()
 
 
 async def _provision_siteops_admin(

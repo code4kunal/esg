@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 import logging
 import math
 from typing import Annotated
@@ -18,6 +20,7 @@ from starlette.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.db.session import get_db
+from app.services.permission_sync import sync_permissions_to_siteops
 from app.routers import (
     access,
     aggregation,
@@ -53,7 +56,20 @@ logger = logging.getLogger("esg_command")
 
 settings = get_settings()
 
-app = FastAPI(title="ESG Command Module Backend")
+_background: set[asyncio.Task] = set()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Register ESG's permissions with SiteOps in the background, so a slow or
+    # unreachable SiteOps never delays start-up (services/permission_sync.py).
+    task = asyncio.create_task(sync_permissions_to_siteops())
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+    yield
+
+
+app = FastAPI(title="ESG Command Module Backend", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

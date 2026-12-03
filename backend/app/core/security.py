@@ -30,6 +30,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.siteops_permissions import esg_keys
+from app.core.siteops_permissions import legacy_role as siteops_legacy_role
 from app.db.session import get_db
 
 settings = get_settings()
@@ -130,7 +132,8 @@ async def get_current_principal(
         (
             await session.execute(
                 text(
-                    "SELECT id, username, display_name, active FROM esg_users WHERE id = :id"
+                    "SELECT id, username, display_name, active, siteops_permissions, siteops_roles, "
+                    "siteops_site_ids, siteops_project_ids FROM esg_users WHERE id = :id"
                 ),
                 {"id": user_id},
             )
@@ -153,20 +156,31 @@ async def get_current_principal(
         .first()
     )
 
-    if role_row is None:
-        # AC-1: a valid JWT with zero rows in user_roles is a 403 everywhere,
-        # never a silent default role.
+    # ESG access maintained in SiteOps (snapshot taken at sign-in).
+    siteops = SiteOpsAccess(
+        keys=esg_keys(
+            list(user_row["siteops_permissions"] or []),
+            list(user_row["siteops_roles"] or []),
+        ),
+        site_ids=list(user_row["siteops_site_ids"] or []),
+        project_ids=list(user_row["siteops_project_ids"] or []),
+    )
+
+    if role_row is None and not siteops.keys:
+        # AC-1: a valid JWT with no ESG role — neither a local grant nor an
+        # ESG permission in SiteOps — is a 403 everywhere, never a default.
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "no role assigned to this account"
         )
 
-    permissions, site_scope = await load_access(session, user_id, role_row["role"])
+    legacy = role_row["role"] if role_row else siteops_legacy_role(siteops.keys)
+    permissions, site_scope = await load_access(session, user_id, legacy, siteops)
     return Principal(
         user_id=user_row["id"],
         username=user_row["username"],
         display_name=user_row["display_name"],
-        role=role_row["role"],
-        entity_scope=role_row["entity_scope"],
+        role=legacy,
+        entity_scope=role_row["entity_scope"] if role_row else None,
         permissions=permissions,
         site_scope=site_scope,
     )
@@ -178,15 +192,28 @@ async def load_permissions(
     return (await load_access(session, user_id, legacy_role))[0]
 
 
+@dataclass(frozen=True)
+class SiteOpsAccess:
+    """ESG keys from the person's SiteOps permissions ({"*"} = SiteOps admin)
+    and the sites / projects SiteOps assigns them (both empty = every site)."""
+
+    keys: set[str] = field(default_factory=set)
+    site_ids: list[str] = field(default_factory=list)
+    project_ids: list[str] = field(default_factory=list)
+
+
 async def load_access(
-    session: AsyncSession, user_id: uuid.UUID, legacy_role: str
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    legacy_role: str,
+    siteops: SiteOpsAccess | None = None,
 ) -> tuple[frozenset[str], dict[str, frozenset[uuid.UUID]]]:
     """Permission keys from every active access role the user holds, and for
     each key the sites it covers. A grant with no project / site limit covers
     every site; limits are resolved to ESG sites on each request, so a site
     added to a project later is covered at once. A legacy
     `user_roles.role = 'admin'` keeps full access on every site."""
-    if legacy_role == "admin":
+    if legacy_role == "admin" or (siteops is not None and "*" in siteops.keys):
         rows = (
             await session.execute(text("SELECT key FROM access_permissions"))
         ).scalars()
@@ -239,6 +266,23 @@ async def load_access(
             ids |= by_project.get(g["project"], set())
         if g["site"] and g["site"] in by_ref:
             ids.add(by_ref[g["site"]])
+    if siteops is not None and siteops.keys:
+        if not siteops.site_ids and not siteops.project_ids:
+            unlimited |= siteops.keys
+        else:
+            mine = set(
+                (
+                    await session.execute(
+                        text(
+                            "SELECT id FROM esg_sites WHERE siteops_site_id = ANY(:s) "
+                            "OR project_ref = ANY(:p)"
+                        ),
+                        {"s": siteops.site_ids, "p": siteops.project_ids},
+                    )
+                ).scalars()
+            )
+            for key in siteops.keys:
+                limited.setdefault(key, set()).update(mine)
     permissions = frozenset(unlimited | set(limited))
     scope = {k: frozenset(v) for k, v in limited.items() if k not in unlimited}
     return permissions, scope
