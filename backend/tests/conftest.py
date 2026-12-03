@@ -110,6 +110,9 @@ assert SCHEMA_0020_SQL_PATH.is_file(), f"expected {SCHEMA_0020_SQL_PATH}"
 # Migration 0021 (ESG access roles + monitoring.record).
 SCHEMA_0021_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0021_access_roles.sql")
 assert SCHEMA_0021_SQL_PATH.is_file(), f"expected {SCHEMA_0021_SQL_PATH}"
+# Migration 0022 (SiteOps access snapshot on esg_users).
+SCHEMA_0022_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0022_siteops_access.sql")
+assert SCHEMA_0022_SQL_PATH.is_file(), f"expected {SCHEMA_0022_SQL_PATH}"
 
 # Reference rows seeded by the migration itself (permission keys, the Admin role,
 # Greenfield/Brownfield). Kept across tests instead of truncated, so every test
@@ -203,6 +206,7 @@ def apply_schema(db_url: str, s3_container: LocalStackContainer):
         cur.execute(SCHEMA_0019_SQL_PATH.read_text(encoding="utf-8"))
         cur.execute(SCHEMA_0020_SQL_PATH.read_text(encoding="utf-8"))
         cur.execute(SCHEMA_0021_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0022_SQL_PATH.read_text(encoding="utf-8"))
 
     os.environ["DATABASE_URL"] = db_url.replace(
         "postgresql://", "postgresql+asyncpg://"
