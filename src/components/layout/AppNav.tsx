@@ -15,7 +15,15 @@ import { useTheme } from "@/hooks/use-theme";
 import { cn } from "@/lib/utils";
 import { clearCurrentUser, getCurrentUser, type AuthUser } from "@/lib/auth";
 
-export function AppNav() {
+export function AppNav({
+  leading,
+  fluid = false,
+}: {
+  /** Shown left of the theme / account buttons (e.g. a breadcrumb). */
+  leading?: React.ReactNode;
+  /** Full width (inside an app shell with a side menu) instead of centred. */
+  fluid?: boolean;
+} = {}) {
   const { dark, toggle } = useTheme();
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -32,8 +40,13 @@ export function AppNav() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/50 glass">
-      <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-4 lg:px-6">
+    <header className="sticky top-0 z-40 border-b border-border/60 glass">
+      <div
+        className={cn(
+          "flex h-14 items-center gap-3 px-4 lg:px-6",
+          !fluid && "mx-auto max-w-[1600px]",
+        )}
+      >
         <Link
           to="/esg"
           className={cn(
@@ -44,6 +57,7 @@ export function AppNav() {
         >
           <TransvoltLogo className="h-[18px] transition-opacity group-hover:opacity-80" />
         </Link>
+        {leading && <div className="min-w-0 flex-1">{leading}</div>}
 
         <div className="ml-auto flex items-center gap-2">
           <Button
@@ -111,6 +125,8 @@ export function PageShell({
   description,
   meta,
   bare,
+  sideNav,
+  topBarLeading,
   children,
 }: {
   eyebrow?: string;
@@ -119,6 +135,10 @@ export function PageShell({
   description?: string;
   meta?: React.ReactNode;
   bare?: boolean;
+  /** Desktop side menu: fixed full-height column left of the top bar and page. */
+  sideNav?: React.ReactNode;
+  /** Left side of the top bar (e.g. the breadcrumb). */
+  topBarLeading?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -129,37 +149,48 @@ export function PageShell({
         aria-hidden
       />
 
-      <div className="relative z-[1]">
-        <AppNav />
-        <main className={`mx-auto max-w-[1600px] space-y-8 px-6 ${bare ? "py-4" : "py-8"}`}>
-          {!bare && (
-            <section className="flex flex-wrap items-end justify-between gap-5">
-              <div className="max-w-2xl">
-                {eyebrow && (
-                  <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/8 px-3 py-1 text-[11px] font-medium text-primary">
-                    {eyebrow}
-                  </div>
-                )}
-                <h1 className="mt-4 text-balance text-[30px] font-semibold leading-[1.15] tracking-tight md:text-[36px]">
-                  {titleAccent ? (
-                    <>
-                      {title} <span className="text-gradient-brand">{titleAccent}</span>
-                    </>
-                  ) : (
-                    title
+      <div className={cn("relative z-[1]", sideNav && "lg:flex")}>
+        {sideNav && (
+          <div className="sticky top-0 z-50 hidden h-screen shrink-0 lg:block">{sideNav}</div>
+        )}
+        <div className="min-w-0 flex-1">
+          <AppNav leading={topBarLeading} fluid={!!sideNav} />
+          <main
+            className={cn(
+              "space-y-8 px-4 sm:px-6",
+              sideNav ? "lg:px-8" : "mx-auto max-w-[1600px]",
+              bare ? "py-5" : "py-8",
+            )}
+          >
+            {!bare && (
+              <section className="flex flex-wrap items-end justify-between gap-5">
+                <div className="max-w-2xl">
+                  {eyebrow && (
+                    <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/8 px-3 py-1 text-[11px] font-medium text-primary">
+                      {eyebrow}
+                    </div>
                   )}
-                </h1>
-                {description && (
-                  <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
-                    {description}
-                  </p>
-                )}
-              </div>
-              {meta}
-            </section>
-          )}
-          {children}
-        </main>
+                  <h1 className="mt-4 text-balance text-[30px] font-semibold leading-[1.15] tracking-tight md:text-[36px]">
+                    {titleAccent ? (
+                      <>
+                        {title} <span className="text-gradient-brand">{titleAccent}</span>
+                      </>
+                    ) : (
+                      title
+                    )}
+                  </h1>
+                  {description && (
+                    <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
+                      {description}
+                    </p>
+                  )}
+                </div>
+                {meta}
+              </section>
+            )}
+            {children}
+          </main>
+        </div>
       </div>
     </div>
   );

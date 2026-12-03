@@ -12,6 +12,7 @@ import {
   FolderKanban,
   ChevronDown,
 } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSearch } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
@@ -399,6 +400,41 @@ function getPageTitle(area: string, sub?: string) {
   return "Overview Dashboard";
 }
 
+/** New module: "← ESG Compliance / Area / Page" — shown in the top bar. */
+export function EsgBreadcrumb({ area }: { area: string }) {
+  const { goBack, hasHistory } = useEsg();
+  const search = useSearch({ strict: false }) as { sub?: string };
+  const sub = search?.sub;
+  const areaLabel = NEW_ESG_AREAS.find((a) => a.key === area)?.label || area;
+  const page = sub ? getPageTitle(area, sub) : null;
+  return (
+    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-[13px]">
+      {hasHistory && goBack && (
+        <button
+          type="button"
+          onClick={goBack}
+          aria-label="Go back"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card/70 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+          <ArrowLeft className="h-4 w-4" />
+        </button>
+      )}
+      <span className="hidden shrink-0 text-muted-foreground sm:inline">ESG Compliance</span>
+      <ChevronRight
+        className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground/60 sm:block"
+        aria-hidden
+      />
+      <span className="shrink-0 font-semibold text-foreground">{areaLabel}</span>
+      {page && page !== areaLabel && (
+        <>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" aria-hidden />
+          <span className="truncate text-muted-foreground">{page}</span>
+        </>
+      )}
+    </nav>
+  );
+}
+
 /** ESG sub-header: in-tab navigation + the always-visible scope / period / audience context. */
 export function EsgHeader({ area }: { area: string }) {
   const { goto, scope, setScope, goBack, hasHistory, access } = useEsg();
@@ -414,34 +450,8 @@ export function EsgHeader({ area }: { area: string }) {
     ? AREAS.filter((a) => roleConfig.tabs.includes(a.key))
     : NEW_ESG_AREAS.filter((a) => access.loading || canOpenArea(access, a.key));
 
-  const areaLabel = allowedAreas.find((a) => a.key === area)?.label || area;
-
   return (
     <div className="space-y-4">
-      {/* New module: one slim breadcrumb line (the sidebar is the navigation). */}
-      {!SHOW_LEGACY_ESG && (
-        <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-          {hasHistory && goBack && (
-            <button
-              type="button"
-              onClick={goBack}
-              aria-label="Go back"
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-border/60 bg-card/60 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-            </button>
-          )}
-          <span>ESG Compliance</span>
-          <span aria-hidden>/</span>
-          <span className="font-medium text-foreground">{areaLabel}</span>
-          {sub && getPageTitle(area, sub) !== areaLabel && (
-            <>
-              <span aria-hidden>/</span>
-              <span className="truncate">{getPageTitle(area, sub)}</span>
-            </>
-          )}
-        </div>
-      )}
       {SHOW_LEGACY_ESG && hasHistory && goBack && (
         <div className="flex items-center gap-3 border-b border-border/40 pb-3 mb-1">
           <button

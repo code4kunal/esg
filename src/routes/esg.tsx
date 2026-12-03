@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Globe } from "lucide-react";
 import { PageShell } from "@/components/layout/AppNav";
-import { EsgHeader } from "@/components/esg/EsgHeader";
+import { EsgBreadcrumb, EsgHeader } from "@/components/esg/EsgHeader";
 import { EsgSideNav } from "@/components/esg/EsgSideNav";
 import { EsmsTab } from "@/components/esg/EsmsTab";
 import { MastersTab } from "@/components/esg/MastersTab";
@@ -466,6 +466,8 @@ function EsgPage() {
     <EsgContext.Provider value={ctx}>
       <PageShell
         bare={!SHOW_LEGACY_ESG}
+        sideNav={SHOW_LEGACY_ESG ? undefined : <EsgSideNav area={area} />}
+        topBarLeading={SHOW_LEGACY_ESG ? undefined : <EsgBreadcrumb area={area} />}
         eyebrow="Environmental · Social · Governance"
         title="ESG"
         titleAccent={SHOW_LEGACY_ESG ? "Command" : "Compliance"}
@@ -486,45 +488,36 @@ function EsgPage() {
           )
         }
       >
-        <div
-          className={
-            SHOW_LEGACY_ESG
-              ? ""
-              : "lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-6"
-          }
-        >
-          {!SHOW_LEGACY_ESG && <EsgSideNav area={area} />}
-          <div className="min-w-0 space-y-5">
-            <EsgHeader area={area} />
-            {!SHOW_LEGACY_ESG && FILTERED_AREAS.has(area) && <EsgFilterBar />}
-            {/* Tab switches blur-crossfade; the audience lens fades so the curated
+        <div className="min-w-0 space-y-5">
+          <EsgHeader area={area} />
+          {!SHOW_LEGACY_ESG && FILTERED_AREAS.has(area) && <EsgFilterBar />}
+          {/* Tab switches blur-crossfade; the audience lens fades so the curated
               swap reads as a deliberate mode change, not a reload. */}
+          <motion.div
+            key={area}
+            initial={reduce ? false : { opacity: 0.35, filter: "blur(3px)" }}
+            animate={{ opacity: 1, filter: "blur(0px)" }}
+            transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+          >
             <motion.div
-              key={area}
-              initial={reduce ? false : { opacity: 0.35, filter: "blur(3px)" }}
+              key={audience}
+              initial={reduce ? false : { opacity: 0, filter: "blur(2px)" }}
               animate={{ opacity: 1, filter: "blur(0px)" }}
-              transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+              transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
             >
-              <motion.div
-                key={audience}
-                initial={reduce ? false : { opacity: 0, filter: "blur(2px)" }}
-                animate={{ opacity: 1, filter: "blur(0px)" }}
-                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-              >
-                {external ? (
-                  <div className="rounded-2xl border border-dashed border-border/80 p-3 sm:p-4">
-                    <div className="mb-3 flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                      <Globe className="h-3.5 w-3.5" aria-hidden />
-                      External view — curated · non-compliance is withheld here but never internally
-                    </div>
-                    {body}
+              {external ? (
+                <div className="rounded-2xl border border-dashed border-border/80 p-3 sm:p-4">
+                  <div className="mb-3 flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                    <Globe className="h-3.5 w-3.5" aria-hidden />
+                    External view — curated · non-compliance is withheld here but never internally
                   </div>
-                ) : (
-                  body
-                )}
-              </motion.div>
+                  {body}
+                </div>
+              ) : (
+                body
+              )}
             </motion.div>
-          </div>
+          </motion.div>
         </div>
         {activeRecord && <RecordDrawer record={activeRecord} onClose={closeDrawer} />}
       </PageShell>
