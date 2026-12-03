@@ -46,6 +46,7 @@ from app.routers import (
     site_lifecycle,
     site_monthly,
     site_setup,
+    siteops_lookup,
     uploads,
     vendors,
 )
@@ -236,6 +237,7 @@ app.include_router(reports.router, prefix=API_PREFIX)
 app.include_router(investors.router, prefix=API_PREFIX)
 app.include_router(inspection_checklist.router, prefix=API_PREFIX)
 app.include_router(access.router, prefix=API_PREFIX)
+app.include_router(siteops_lookup.router, prefix=API_PREFIX)
 
 
 @app.get(f"{API_PREFIX}/healthz")

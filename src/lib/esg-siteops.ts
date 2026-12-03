@@ -12,12 +12,64 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import {
-  fetchSiteOpsUsers,
-  fetchSitesDropdown,
-  fetchSiteTree,
+  fetchSiteOpsUsers as fetchUsersDirect,
+  fetchSitesDropdown as fetchSitesDirect,
+  fetchSiteTree as fetchTreeDirect,
+  mapSiteOpsUsers,
+  mergeSiteRows,
   type SiteDropdownItem,
+  type SiteOpsUserItem,
   type SiteTreeNode,
 } from "./readiness/api";
+import { ESG_DATA_SOURCE, esgApi } from "./esg-api";
+
+/*
+ * SiteOps users and sites come through the ESG backend, which asks SiteOps
+ * with ESG's service key — so an ESG Admin can pick people and sites even when
+ * their own SiteOps role cannot list them. If the backend cannot (no key,
+ * SiteOps down), fall back to asking SiteOps directly with the person's login.
+ */
+const viaEsg = ESG_DATA_SOURCE === "api";
+
+async function fetchSiteOpsUsers(
+  opts: { siteId?: string; search?: string } = {},
+): Promise<SiteOpsUserItem[]> {
+  if (viaEsg) {
+    const q = new URLSearchParams();
+    if (opts.siteId) q.set("siteId", opts.siteId);
+    if (opts.search) q.set("search", opts.search);
+    try {
+      const r = await esgApi.get<{ data: unknown[] }>(`/siteops/users?${q.toString()}`);
+      return mapSiteOpsUsers(r.data ?? []);
+    } catch {
+      /* fall back to the person's own SiteOps login */
+    }
+  }
+  return fetchUsersDirect(opts);
+}
+
+async function fetchSitesDropdown(): Promise<SiteDropdownItem[]> {
+  if (viaEsg) {
+    try {
+      const r = await esgApi.get<{ list: unknown[]; dropdown: unknown[] }>("/siteops/sites");
+      return mergeSiteRows(r.list ?? [], r.dropdown ?? []);
+    } catch {
+      /* fall back to the person's own SiteOps login */
+    }
+  }
+  return fetchSitesDirect();
+}
+
+async function fetchSiteTree(): Promise<SiteTreeNode[]> {
+  if (viaEsg) {
+    try {
+      return (await esgApi.get<{ tree: SiteTreeNode[] }>("/siteops/sites/tree")).tree ?? [];
+    } catch {
+      /* fall back to the person's own SiteOps login */
+    }
+  }
+  return fetchTreeDirect();
+}
 
 export type SiteOpsSite = {
   id: string;

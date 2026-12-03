@@ -167,8 +167,11 @@ export async function fetchSitesDropdown(): Promise<SiteDropdownItem[]> {
   }
   const listRows: any[] = list.status === "fulfilled" ? list.value : [];
   const dropRes = drop.status === "fulfilled" ? drop.value : { data: [] };
+  return mergeSiteRows(listRows, dropRes?.data || []);
+}
 
-  const dropdownSites: any[] = dropRes?.data || [];
+/** SiteOps' paged site list + its dropdown (site type, extra sites) → one list. */
+export function mergeSiteRows(listRows: any[], dropdownSites: any[]): SiteDropdownItem[] {
   const dropById = new Map(dropdownSites.map((d) => [String(d.id), d]));
 
   const out: SiteDropdownItem[] = listRows.map((site: any) => {
@@ -225,6 +228,11 @@ export async function fetchSiteOpsUsers(
   if (opts.search) params.append("search", opts.search);
   const res = await fetchApi(`/users/?${params.toString()}`);
   const rows: any[] = Array.isArray(res?.data) ? res.data : (res?.data?.items ?? []);
+  return mapSiteOpsUsers(rows);
+}
+
+/** SiteOps /users rows → the fields ESG uses. */
+export function mapSiteOpsUsers(rows: any[]): SiteOpsUserItem[] {
   return rows
     .filter((u) => u && u.id !== undefined && u.id !== null)
     .map((u) => {
