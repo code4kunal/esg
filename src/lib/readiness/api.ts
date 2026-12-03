@@ -34,13 +34,16 @@ async function fetchApi(endpoint: string, options: RequestInit = {}) {
     if (response.status === 401) {
       localStorage.removeItem("token");
     }
-    let errorMsg = `API Error: ${response.statusText}`;
+    let errorMsg = `SiteOps error ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`;
     try {
       const data = await response.json();
+      // FastAPI-style {detail} or SiteOps' {result, message, error}
       if (data.detail)
         errorMsg = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
-    } catch (e) {
-      // ignore
+      else if (typeof data.message === "string" && data.message)
+        errorMsg = `${data.message} (SiteOps ${response.status})`;
+    } catch {
+      // not JSON — keep the status
     }
     throw new Error(errorMsg);
   }
@@ -148,10 +151,22 @@ async function fetchAllSiteRows(): Promise<any[]> {
 }
 
 export async function fetchSitesDropdown(): Promise<SiteDropdownItem[]> {
-  const [listRows, dropRes] = await Promise.all([
+  // Some SiteOps roles may read the dropdown but not the full site list (and
+  // the other way round), so either one failing is fine; both failing is not.
+  const [list, drop] = await Promise.allSettled([
     fetchAllSiteRows(),
-    fetchApi("/onboarding/sites/dropdown").catch(() => ({ data: [] })),
+    fetchApi("/onboarding/sites/dropdown"),
   ]);
+  if (list.status === "rejected" && drop.status === "rejected") {
+    const why = list.reason instanceof Error ? list.reason.message : String(list.reason);
+    throw new Error(
+      /permission|forbidden/i.test(why)
+        ? "your SiteOps account is not allowed to see the site list — ask the SiteOps admin to give it access to onboarding sites"
+        : why,
+    );
+  }
+  const listRows: any[] = list.status === "fulfilled" ? list.value : [];
+  const dropRes = drop.status === "fulfilled" ? drop.value : { data: [] };
 
   const dropdownSites: any[] = dropRes?.data || [];
   const dropById = new Map(dropdownSites.map((d) => [String(d.id), d]));

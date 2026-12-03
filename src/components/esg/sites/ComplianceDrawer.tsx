@@ -39,14 +39,21 @@ import { FileLink } from "../FileField";
 
 /** Stand-in for the signed-in user until auth is wired: maintainer uploads, approver verifies. */
 export function useActor() {
-  const { role } = useEsg();
-  // New approach: Phase 1 everyone with ESG access is Admin; the backend
-  // enforces permission keys (document.upload / document.review).
-  if (!SHOW_LEGACY_ESG) return { id: "priya", canUpload: true, canVerify: true };
+  const { role, access } = useEsg();
+  // New approach: the person's ESG permissions (Setup → Users & access); the
+  // backend enforces the same keys.
+  if (!SHOW_LEGACY_ESG)
+    return {
+      id: "me",
+      canUpload: access.can("document.upload"),
+      canVerify: access.can("document.review"),
+      canAddSite: access.can("site.add"),
+    };
   return {
     id: role === "approver" ? "kavita" : "priya",
     canUpload: role !== "viewer",
     canVerify: role === "approver",
+    canAddSite: role !== "viewer",
   };
 }
 

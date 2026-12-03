@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Can } from "../primitives";
 import { CheckCircle2, Loader2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -214,22 +215,26 @@ function MonthlyReviewCard({
         </div>
         {!returning && (
           <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setReturning(true)}
-              disabled={!!busy}
-            >
-              <Undo2 className="mr-1.5 h-3.5 w-3.5" /> Return
-            </Button>
-            <Button size="sm" onClick={() => run("approve")} disabled={!!busy}>
-              {busy === "approve" ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              Approve
-            </Button>
+            <Can perm="data.review">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setReturning(true)}
+                disabled={!!busy}
+              >
+                <Undo2 className="mr-1.5 h-3.5 w-3.5" /> Return
+              </Button>
+            </Can>
+            <Can perm="data.approve">
+              <Button size="sm" onClick={() => run("approve")} disabled={!!busy}>
+                {busy === "approve" ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                Approve
+              </Button>
+            </Can>
           </div>
         )}
       </div>

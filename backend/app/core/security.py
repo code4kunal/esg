@@ -16,14 +16,15 @@ Verified APIs (SPEC.md §12):
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,9 +78,28 @@ class Principal:
     # Permission keys from access roles (SCHEMA_0002_sites.sql). New code checks
     # these via require_permission(), never role names.
     permissions: frozenset[str] = frozenset()
+    # Site limits (Setup -> Users & access): permission -> the ESG site ids it
+    # covers. A permission missing here covers every site.
+    site_scope: Mapping[str, frozenset[uuid.UUID]] = field(default_factory=dict)
 
     def can(self, permission: str) -> bool:
         return permission in self.permissions
+
+    def sites_for(self, permission: str) -> frozenset[uuid.UUID] | None:
+        """None = every site; otherwise the sites `permission` covers (may be
+        empty)."""
+        if permission not in self.permissions:
+            return frozenset()
+        return self.site_scope.get(permission)
+
+    def can_site(self, permission: str, site_id: uuid.UUID) -> bool:
+        allowed = self.sites_for(permission)
+        return allowed is None or site_id in allowed
+
+    def site_filter(self, permission: str = "site.view") -> list[uuid.UUID] | None:
+        """For SQL: `(CAST(:allowed AS uuid[]) IS NULL OR site_id = ANY(:allowed))`."""
+        allowed = self.sites_for(permission)
+        return None if allowed is None else list(allowed)
 
 
 async def get_current_principal(
@@ -140,47 +160,154 @@ async def get_current_principal(
             status.HTTP_403_FORBIDDEN, "no role assigned to this account"
         )
 
+    permissions, site_scope = await load_access(session, user_id, role_row["role"])
     return Principal(
         user_id=user_row["id"],
         username=user_row["username"],
         display_name=user_row["display_name"],
         role=role_row["role"],
         entity_scope=role_row["entity_scope"],
-        permissions=await load_permissions(session, user_id, role_row["role"]),
+        permissions=permissions,
+        site_scope=site_scope,
     )
 
 
 async def load_permissions(
     session: AsyncSession, user_id: uuid.UUID, legacy_role: str
 ) -> frozenset[str]:
-    """Union of the permission keys of every active access role the user holds.
-    A legacy `user_roles.role = 'admin'` keeps full access during the move to
-    permission keys, so existing admin accounts are not locked out."""
+    return (await load_access(session, user_id, legacy_role))[0]
+
+
+async def load_access(
+    session: AsyncSession, user_id: uuid.UUID, legacy_role: str
+) -> tuple[frozenset[str], dict[str, frozenset[uuid.UUID]]]:
+    """Permission keys from every active access role the user holds, and for
+    each key the sites it covers. A grant with no project / site limit covers
+    every site; limits are resolved to ESG sites on each request, so a site
+    added to a project later is covered at once. A legacy
+    `user_roles.role = 'admin'` keeps full access on every site."""
     if legacy_role == "admin":
-        sql = "SELECT key FROM access_permissions"
-    else:
-        sql = (
-            "SELECT DISTINCT rp.permission_key AS key "
-            "FROM user_access_roles uar "
-            "JOIN access_roles r ON r.id = uar.role_id AND r.active "
-            "JOIN access_role_permissions rp ON rp.role_id = r.id "
-            "WHERE uar.user_id = :id"
+        rows = (
+            await session.execute(text("SELECT key FROM access_permissions"))
+        ).scalars()
+        return frozenset(rows), {}
+    grants = (
+        (
+            await session.execute(
+                text(
+                    "SELECT rp.permission_key AS key, uar.scope_project_ref AS project, "
+                    "uar.scope_site_ref AS site "
+                    "FROM user_access_roles uar "
+                    "JOIN access_roles r ON r.id = uar.role_id AND r.active "
+                    "JOIN access_role_permissions rp ON rp.role_id = r.id "
+                    "WHERE uar.user_id = :id"
+                ),
+                {"id": user_id},
+            )
         )
-    rows = (await session.execute(text(sql), {"id": user_id})).scalars().all()
-    return frozenset(rows)
+        .mappings()
+        .all()
+    )
+    projects = {g["project"] for g in grants if g["project"]}
+    site_refs = {g["site"] for g in grants if g["site"]}
+    by_project: dict[str, set[uuid.UUID]] = {}
+    by_ref: dict[str, uuid.UUID] = {}
+    if projects or site_refs:
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT id, project_ref, siteops_site_id FROM esg_sites "
+                    "WHERE project_ref = ANY(:p) OR siteops_site_id = ANY(:s)"
+                ),
+                {"p": list(projects), "s": list(site_refs)},
+            )
+        ).mappings()
+        for row in rows:
+            if row["project_ref"] in projects:
+                by_project.setdefault(row["project_ref"], set()).add(row["id"])
+            if row["siteops_site_id"] in site_refs:
+                by_ref[row["siteops_site_id"]] = row["id"]
+    unlimited: set[str] = set()
+    limited: dict[str, set[uuid.UUID]] = {}
+    for g in grants:
+        key = g["key"]
+        if not g["project"] and not g["site"]:
+            unlimited.add(key)
+            continue
+        ids = limited.setdefault(key, set())
+        if g["project"]:
+            ids |= by_project.get(g["project"], set())
+        if g["site"] and g["site"] in by_ref:
+            ids.add(by_ref[g["site"]])
+    permissions = frozenset(unlimited | set(limited))
+    scope = {k: frozenset(v) for k, v in limited.items() if k not in unlimited}
+    return permissions, scope
+
+
+# Path parameters that name a site-owned record -> how to find its site. Every
+# route checked with require_permission() is limited to the caller's sites
+# through this, so a new site-level route only needs its id listed here.
+_SITE_OF: dict[str, str | None] = {
+    "site_id": None,
+    "sc_id": "SELECT site_id FROM site_compliances WHERE id = :id",
+    "doc_id": (
+        "SELECT sc.site_id FROM compliance_documents d "
+        "JOIN site_compliances sc ON sc.id = d.site_compliance_id WHERE d.id = :id"
+    ),
+    "finding_id": "SELECT site_id FROM esg_site_findings WHERE id = :id",
+    "action_id": "SELECT site_id FROM esg_site_actions WHERE id = :id",
+    "event_id": "SELECT site_id FROM esg_site_events WHERE id = :id",
+    "plan_id": "SELECT site_id FROM esg_se_plan WHERE id = :id",
+    "inspection_id": "SELECT site_id FROM esg_site_inspections WHERE id = :id",
+    "training_id": "SELECT site_id FROM esg_trainings WHERE id = :id",
+    "review_id": "SELECT site_id FROM esg_biannual_reviews WHERE id = :id",
+    "import_id": "SELECT site_id FROM esg_monitoring_imports WHERE id = :id",
+}
+
+
+async def _site_of_request(request: Request, session: AsyncSession) -> uuid.UUID | None:
+    params = request.path_params
+    for name, sql in _SITE_OF.items():
+        raw = params.get(name)
+        if raw is None:
+            continue
+        try:
+            rid = uuid.UUID(str(raw))
+        except ValueError:
+            return None
+        if sql is None:
+            return rid
+        return (await session.execute(text(sql), {"id": rid})).scalar_one_or_none()
+    return None
+
+
+def require_site_access(
+    principal: Principal, permission: str, site_id: uuid.UUID
+) -> None:
+    """For a site named in the request body or query (not the path)."""
+    if not principal.can_site(permission, site_id):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "this site is outside your ESG access"
+        )
 
 
 def require_permission(permission: str):
     """Dependency factory: 403 unless the caller holds `permission`."""
 
     async def _dependency(
+        request: Request,
         principal: Annotated[Principal, Depends(get_current_principal)],
+        session: Annotated[AsyncSession, Depends(get_db)],
     ) -> Principal:
         if not principal.can(permission):
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
                 f"missing permission '{permission}'",
             )
+        if principal.sites_for(permission) is not None:
+            site_id = await _site_of_request(request, session)
+            if site_id is not None:
+                require_site_access(principal, permission, site_id)
         return principal
 
     return _dependency

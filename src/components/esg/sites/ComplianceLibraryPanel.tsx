@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Can } from "../primitives";
 import { ChevronDown, Library, Pencil, Plus, RotateCcw, Shapes } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -79,13 +80,15 @@ export function SiteTypesPanel() {
             Picked at onboarding. Decides which compliances a site gets.
           </p>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => setEdit({ label: "", description: "", active: true })}
-        >
-          <Plus className="mr-1 h-3.5 w-3.5" /> Add type
-        </Button>
+        <Can perm="master.sitetype.edit">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setEdit({ label: "", description: "", active: true })}
+          >
+            <Plus className="mr-1 h-3.5 w-3.5" /> Add type
+          </Button>
+        </Can>
       </div>
       <ul className="divide-y divide-border/40">
         {sites.state.siteTypes.map((t) => {

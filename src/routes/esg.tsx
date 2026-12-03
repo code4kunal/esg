@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Globe } from "lucide-react";
 import { PageShell } from "@/components/layout/AppNav";
-import { EsgHeader } from "@/components/esg/EsgHeader";
+import { EsgBreadcrumb, EsgHeader } from "@/components/esg/EsgHeader";
+import { EsgSideNav } from "@/components/esg/EsgSideNav";
 import { EsmsTab } from "@/components/esg/EsmsTab";
 import { MastersTab } from "@/components/esg/MastersTab";
 import { OverviewTab } from "@/components/esg/OverviewTab";
@@ -46,6 +47,7 @@ import { LegacyNotice } from "@/components/esg/LegacyNotice";
 import { EsgFilterBar } from "@/components/esg/EsgFilterBar";
 import { loadFilter, saveFilter, sitesInFilter, type EsgFilter } from "@/lib/esg-filter";
 import { useInvestorList } from "@/lib/esg-investors";
+import { canOpenArea, useMyAccess } from "@/lib/esg-access";
 
 /** A sub that opens one record (a site id, "2026-10:<siteId>"), not a sub-tab. */
 const isRecordLink = (sub: string) =>
@@ -69,11 +71,11 @@ export const Route = createFileRoute("/esg")({
   }),
   head: () => ({
     meta: [
-      { title: "ESG · Voltline" },
+      { title: "Transvolt · ESG Command" },
       {
         name: "description",
         content:
-          "Compliance command — permits, ESMS, GHG and reports. A pump against expiry, not a shelf for documents.",
+          "Transvolt ESG Command: permits, site audits, ESG indicators and lender / BRSR reports.",
       },
     ],
   }),
@@ -126,11 +128,19 @@ function EsgPage() {
   // New approach: only the new areas exist; access is permission-based on the
   // backend (Phase 1: everyone with ESG access is Admin), not guessed from email.
   // Legacy: the earlier email-based role → tabs mapping.
-  const allowedTabs = SHOW_LEGACY_ESG ? roleConfig.tabs : NEW_ESG_AREAS.map((a) => a.key);
+  // New: tabs follow the person's ESG permissions (Setup → Users & access).
+  const access = useMyAccess();
+  const allowedTabs = SHOW_LEGACY_ESG
+    ? roleConfig.tabs
+    : NEW_ESG_AREAS.filter((a) => access.loading || canOpenArea(access, a.key)).map((a) => a.key);
   useEffect(() => {
     if (allowedTabs.length > 0 && !allowedTabs.includes(area)) {
       // Old links into replaced areas ("projects") land on Sites, which replaces them.
-      const fallback = SHOW_LEGACY_ESG ? allowedTabs[0] : DEFAULT_ESG_AREA;
+      const fallback = SHOW_LEGACY_ESG
+        ? allowedTabs[0]
+        : allowedTabs.includes(DEFAULT_ESG_AREA)
+          ? DEFAULT_ESG_AREA
+          : allowedTabs[0];
       void navigate({ search: { area: fallback, sub: undefined } });
     }
   }, [esgRole, area, allowedTabs, navigate]);
@@ -363,6 +373,7 @@ function EsgPage() {
       setAudience,
       projectId,
       setProjectId,
+      access,
       role,
       setRole,
       policy,
@@ -390,6 +401,7 @@ function EsgPage() {
       audience,
       projectId,
       setProjectId,
+      access,
       role,
       policy,
       audit,
@@ -453,6 +465,9 @@ function EsgPage() {
   return (
     <EsgContext.Provider value={ctx}>
       <PageShell
+        bare={!SHOW_LEGACY_ESG}
+        sideNav={SHOW_LEGACY_ESG ? undefined : <EsgSideNav area={area} />}
+        topBarLeading={SHOW_LEGACY_ESG ? undefined : <EsgBreadcrumb area={area} />}
         eyebrow="Environmental · Social · Governance"
         title="ESG"
         titleAccent={SHOW_LEGACY_ESG ? "Command" : "Compliance"}
@@ -473,7 +488,7 @@ function EsgPage() {
           )
         }
       >
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-5">
           <EsgHeader area={area} />
           {!SHOW_LEGACY_ESG && FILTERED_AREAS.has(area) && <EsgFilterBar />}
           {/* Tab switches blur-crossfade; the audience lens fades so the curated

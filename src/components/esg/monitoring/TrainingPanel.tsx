@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Can } from "../primitives";
 import { GraduationCap, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -98,9 +99,11 @@ export function TrainingPanel({
           employees trained).
         </p>
         {site && !adding && (
-          <Button size="sm" onClick={() => setAdding(true)}>
-            <Plus className="mr-1 h-3.5 w-3.5" /> Record training
-          </Button>
+          <Can perm="monitoring.record">
+            <Button size="sm" onClick={() => setAdding(true)}>
+              <Plus className="mr-1 h-3.5 w-3.5" /> Record training
+            </Button>
+          </Can>
         )}
       </div>
 

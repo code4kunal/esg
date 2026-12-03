@@ -15,7 +15,6 @@ import { Loader2 } from "lucide-react";
 import appCss from "../styles.css?url";
 import landingCss from "../styles/landing.css?url";
 import { ThemeProvider } from "@/hooks/use-theme";
-import { CommandPaletteProvider } from "@/components/layout/CommandPalette";
 import { Toaster } from "@/components/ui/sonner";
 import { getCurrentUser } from "@/lib/auth";
 
@@ -81,34 +80,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Voltline · EV Fleet Intelligence" },
+      { title: "Transvolt · ESG Command" },
       {
         name: "description",
-        content: "Premium analytics for EV fleet trip efficiency, energy, and driver performance.",
+        content:
+          "Transvolt ESG Command: permits, site audits, ESG indicators and lender / BRSR reports across Transvolt sites.",
       },
       { name: "author", content: "Transvolt" },
-      { property: "og:title", content: "Voltline · EV Fleet Intelligence" },
+      { property: "og:title", content: "Transvolt · ESG Command" },
       {
         property: "og:description",
-        content: "Premium analytics for EV fleet trip efficiency, energy, and driver performance.",
+        content: "ESG compliance across every Transvolt site.",
       },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "Voltline · EV Fleet Intelligence" },
-      {
-        name: "twitter:description",
-        content: "Premium analytics for EV fleet trip efficiency, energy, and driver performance.",
-      },
-      {
-        property: "og:image",
-        content:
-          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/7d0c9f8d-5b2f-429a-9249-29c51e2aee18/id-preview-20cdad81--de38856a-288c-4196-b466-925186e0ce3f.lovable.app-1779195329655.png",
-      },
-      {
-        name: "twitter:image",
-        content:
-          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/7d0c9f8d-5b2f-429a-9249-29c51e2aee18/id-preview-20cdad81--de38856a-288c-4196-b466-925186e0ce3f.lovable.app-1779195329655.png",
-      },
     ],
     links: [
       {
@@ -203,12 +187,10 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <CommandPaletteProvider>
-          <AuthGate>
-            <Outlet />
-          </AuthGate>
-          <Toaster position="bottom-right" richColors />
-        </CommandPaletteProvider>
+        <AuthGate>
+          <Outlet />
+        </AuthGate>
+        <Toaster position="bottom-right" richColors />
       </ThemeProvider>
     </QueryClientProvider>
   );

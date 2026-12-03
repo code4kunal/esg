@@ -80,7 +80,7 @@ export function SitesTab({ initialSiteId }: { initialSiteId?: string } = {}) {
             { key: "company", label: "Company compliances" },
           ]}
         />
-        {view === "sites" && actor.canUpload && (
+        {view === "sites" && actor.canAddSite && (
           <Button onClick={() => setOnboarding(true)}>
             <Plus className="mr-1.5 h-4 w-4" /> Add site
           </Button>
@@ -95,7 +95,7 @@ export function SitesTab({ initialSiteId }: { initialSiteId?: string } = {}) {
         ) : (
           <SiteList
             onSelect={setSelected}
-            onAdd={actor.canUpload ? () => setOnboarding(true) : undefined}
+            onAdd={actor.canAddSite ? () => setOnboarding(true) : undefined}
           />
         ))}
       {view === "company" && <CompanyCompliances onOpen={setOpenSc} />}
@@ -122,13 +122,11 @@ export function DataSourceNotice() {
       role="status"
       className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-[12.5px]"
     >
-      <p className="font-medium text-foreground">
-        Showing sample sites — not your real data, and nothing is saved to ESG
-      </p>
+      <p className="font-medium text-foreground">ESG could not load your sites</p>
       <p className="mt-0.5 text-muted-foreground">
         {needsSignIn(sites.error)
           ? "Your sign-in has expired, so ESG could not load your sites."
-          : `${sites.error} Changes you make now stay in this browser only.`}
+          : sites.error}
       </p>
       {needsSignIn(sites.error) && (
         <Button size="sm" className="mt-2 h-7" onClick={signInAgain}>

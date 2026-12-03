@@ -1,3 +1,4 @@
+import { canOpenArea } from "@/lib/esg-access";
 import React, { useState, useMemo } from "react";
 import {
   ArrowLeft,
@@ -11,6 +12,7 @@ import {
   FolderKanban,
   ChevronDown,
 } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSearch } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
@@ -90,7 +92,9 @@ function ProjectFilterControl() {
                 )}
               >
                 <span className="truncate">{s.name}</span>
-                <span className="text-[10px] font-mono text-muted-foreground/60">{s.siteopsCode}</span>
+                <span className="text-[10px] font-mono text-muted-foreground/60">
+                  {s.siteopsCode}
+                </span>
               </button>
             ))
           )}
@@ -396,9 +400,44 @@ function getPageTitle(area: string, sub?: string) {
   return "Overview Dashboard";
 }
 
+/** New module: "← ESG Compliance / Area / Page" — shown in the top bar. */
+export function EsgBreadcrumb({ area }: { area: string }) {
+  const { goBack, hasHistory } = useEsg();
+  const search = useSearch({ strict: false }) as { sub?: string };
+  const sub = search?.sub;
+  const areaLabel = NEW_ESG_AREAS.find((a) => a.key === area)?.label || area;
+  const page = sub ? getPageTitle(area, sub) : null;
+  return (
+    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-[13px]">
+      {hasHistory && goBack && (
+        <button
+          type="button"
+          onClick={goBack}
+          aria-label="Go back"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card/70 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+          <ArrowLeft className="h-4 w-4" />
+        </button>
+      )}
+      <span className="hidden shrink-0 text-muted-foreground sm:inline">ESG Compliance</span>
+      <ChevronRight
+        className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground/60 sm:block"
+        aria-hidden
+      />
+      <span className="shrink-0 font-semibold text-foreground">{areaLabel}</span>
+      {page && page !== areaLabel && (
+        <>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" aria-hidden />
+          <span className="truncate text-muted-foreground">{page}</span>
+        </>
+      )}
+    </nav>
+  );
+}
+
 /** ESG sub-header: in-tab navigation + the always-visible scope / period / audience context. */
 export function EsgHeader({ area }: { area: string }) {
-  const { goto, scope, setScope, goBack, hasHistory } = useEsg();
+  const { goto, scope, setScope, goBack, hasHistory, access } = useEsg();
   const search = useSearch({ strict: false }) as any;
   const sub = search?.sub;
 
@@ -409,11 +448,11 @@ export function EsgHeader({ area }: { area: string }) {
   // permissions). Legacy: the earlier email-guessed role → tabs mapping.
   const allowedAreas = SHOW_LEGACY_ESG
     ? AREAS.filter((a) => roleConfig.tabs.includes(a.key))
-    : NEW_ESG_AREAS;
+    : NEW_ESG_AREAS.filter((a) => access.loading || canOpenArea(access, a.key));
 
   return (
     <div className="space-y-4">
-      {hasHistory && goBack && (
+      {SHOW_LEGACY_ESG && hasHistory && goBack && (
         <div className="flex items-center gap-3 border-b border-border/40 pb-3 mb-1">
           <button
             onClick={goBack}
@@ -448,14 +487,17 @@ export function EsgHeader({ area }: { area: string }) {
         </div>
       )}
 
-      <Segmented
-        ariaLabel="ESG areas"
-        size="md"
-        value={area}
-        onChange={goto}
-        className="w-full [&>button]:flex-1"
-        options={allowedAreas.map((a) => ({ key: a.key, label: a.label }))}
-      />
+      {/* New module: the sidebar (EsgSideNav) replaces this strip on desktop. */}
+      <div className={SHOW_LEGACY_ESG ? undefined : "lg:hidden"}>
+        <Segmented
+          ariaLabel="ESG areas"
+          size="md"
+          value={area}
+          onChange={goto}
+          className="w-full [&>button]:flex-1"
+          options={allowedAreas.map((a) => ({ key: a.key, label: a.label }))}
+        />
+      </div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Can } from "../primitives";
 import { Loader2, Pencil, Plus, Presentation, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -41,9 +42,11 @@ export function InvestorsPanel() {
         title="Investors"
         description="Each investor and the sites they invested in. On Home, “Investor view” shows an investor only their sites, with approved monthly data only and no internal to-dos."
         action={
-          <Button size="sm" className="h-8 gap-1.5" onClick={() => setEditing("new")}>
-            <Plus className="h-3.5 w-3.5" /> Add investor
-          </Button>
+          <Can perm="site.edit">
+            <Button size="sm" className="h-8 gap-1.5" onClick={() => setEditing("new")}>
+              <Plus className="h-3.5 w-3.5" /> Add investor
+            </Button>
+          </Can>
         }
       />
       {editing && (

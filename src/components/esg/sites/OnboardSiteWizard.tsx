@@ -202,12 +202,11 @@ export function OnboardSiteWizard({
 
         {step === 0 && (
           <div className="space-y-3">
-            {siteops.source === "sample" && !siteops.loading && (
+            {siteops.error && !siteops.loading && (
               <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[12px]">
                 <CloudOff className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
                 <span>
-                  SiteOps could not be reached, so these are <strong>sample sites</strong> for
-                  testing the flow.{" "}
+                  SiteOps sites could not be loaded ({siteops.error}).{" "}
                   <button
                     type="button"
                     className="font-medium text-primary underline-offset-2 hover:underline"

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Can } from "../primitives";
 import { FolderTree, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -71,12 +72,16 @@ export function CategoriesPanel() {
         title="Categories"
         description="Folders for the compliance list — e.g. Environmental › Consents — each under a branch of the lifecycle: Environment, Labour, OH&S, or General (company & site documents). They only group compliances; they don't change any checklist."
         action={
-          <Button
-            size="sm"
-            onClick={() => setEdit({ kind: "category", name: "", active: true, branch: "general" })}
-          >
-            <Plus className="mr-1 h-3.5 w-3.5" /> Add category
-          </Button>
+          <Can perm="master.compliance.edit">
+            <Button
+              size="sm"
+              onClick={() =>
+                setEdit({ kind: "category", name: "", active: true, branch: "general" })
+              }
+            >
+              <Plus className="mr-1 h-3.5 w-3.5" /> Add category
+            </Button>
+          </Can>
         }
       />
 

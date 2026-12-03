@@ -47,7 +47,9 @@ EDITABLE = ("draft", "returned")
 
 def _check_period(period: str) -> str:
     if not _PERIOD_RE.match(period):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "period must be YYYY-MM")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "period must be YYYY-MM"
+        )
     if period > date.today().strftime("%Y-%m"):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY, "cannot enter data for a future month"
@@ -114,13 +116,17 @@ async def _entries(session: AsyncSession, where: str, params: dict) -> list[dict
     )
     by_entry: dict[uuid.UUID, dict[str, float | None]] = {}
     for v in vals:
-        by_entry.setdefault(v["monthly_id"], {})[str(v["indicator_id"])] = _num(v["actual"])
+        by_entry.setdefault(v["monthly_id"], {})[str(v["indicator_id"])] = _num(
+            v["actual"]
+        )
     return [_entry_json(r, by_entry.get(r["id"], {})) for r in rows]
 
 
 async def _entry(session: AsyncSession, site_id: uuid.UUID, period: str) -> dict | None:
     found = await _entries(
-        session, "site_id = :site_id AND period = :period", {"site_id": site_id, "period": period}
+        session,
+        "site_id = :site_id AND period = :period",
+        {"site_id": site_id, "period": period},
     )
     return found[0] if found else None
 
@@ -157,8 +163,8 @@ async def month_overview(
     indicators = await _site_indicators(session)
     entries = await _entries(
         session,
-        "period = :period AND site_id IN (SELECT id FROM esg_sites WHERE active)",
-        {"period": period},
+        "period = :period AND site_id IN (SELECT id FROM esg_sites WHERE active AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[]))))",
+        {"period": period, "allowed": principal.site_filter()},
     )
     return {
         "period": period,
@@ -185,13 +191,18 @@ async def review_queue(session: Db, principal: Can_site_view):
     entries = await _entries(
         session,
         "status IN ('submitted', 'reviewed') "
-        "AND site_id IN (SELECT id FROM esg_sites WHERE active) "
+        "AND site_id IN (SELECT id FROM esg_sites WHERE active AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[])))) "
         "ORDER BY submitted_at",
-        {},
+        {"allowed": principal.site_filter()},
     )
     return {
         "indicators": [
-            {"id": str(i["id"]), "code": i["code"], "name": i["name"], "unit": i["unit"]}
+            {
+                "id": str(i["id"]),
+                "code": i["code"],
+                "name": i["name"],
+                "unit": i["unit"],
+            }
             for i in indicators
         ],
         "entries": entries,
@@ -217,10 +228,13 @@ async def save_month(
     unknown = [k for k in body.values if k not in allowed]
     if unknown:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "unknown or inactive indicator in values"
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "unknown or inactive indicator in values",
         )
     if any(v is not None and v < 0 for v in body.values.values()):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "values cannot be negative")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "values cannot be negative"
+        )
 
     # Atomic: insert, or update only while editable (no read-then-write gap).
     row = await _row(
@@ -266,7 +280,9 @@ async def save_month(
                 {"mid": row["id"], "iid": indicator_id, "actual": actual},
             )
 
-    await _audit(session, principal, row["id"], "create" if row["created"] else "update")
+    await _audit(
+        session, principal, row["id"], "create" if row["created"] else "update"
+    )
     await session.commit()
     return await _entry(session, site_id, period)
 
@@ -279,7 +295,9 @@ async def submit_month(
     _check_period(period)
     entry = await _entry(session, site_id, period)
     if entry is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "nothing saved for this month yet")
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "nothing saved for this month yet"
+        )
     if entry["status"] not in EDITABLE:
         raise HTTPException(status.HTTP_409_CONFLICT, f"already {entry['status']}")
 
@@ -289,7 +307,8 @@ async def submit_month(
     if missing:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
-            "fill every indicator before submitting (enter 0 if none): " + ", ".join(missing),
+            "fill every indicator before submitting (enter 0 if none): "
+            + ", ".join(missing),
         )
 
     await session.execute(
@@ -299,7 +318,11 @@ async def submit_month(
             "  updated_at = now() "
             "WHERE id = :id"
         ),
-        {"id": uuid.UUID(entry["id"]), "ref": principal.username, "name": principal.display_name},
+        {
+            "id": uuid.UUID(entry["id"]),
+            "ref": principal.username,
+            "name": principal.display_name,
+        },
     )
     await snapshot(session, uuid.UUID(entry["id"]), site_id, period)
     await session.execute(
@@ -332,13 +355,18 @@ async def return_month(
     """Send a submitted month back for correction, with a reason."""
     reason = body.reason.strip()
     if not reason:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "a reason is required")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "a reason is required"
+        )
     entry = await _entry(session, site_id, period)
     if entry is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "nothing saved for this month yet")
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "nothing saved for this month yet"
+        )
     if entry["status"] not in ("submitted", "reviewed", "approved"):
         raise HTTPException(
-            status.HTTP_409_CONFLICT, "only a submitted, reviewed or approved month can be returned"
+            status.HTTP_409_CONFLICT,
+            "only a submitted, reviewed or approved month can be returned",
         )
 
     await session.execute(
@@ -380,7 +408,9 @@ async def approve_month(
     Two-step review on (Setup): only after a reviewer marked it reviewed."""
     entry = await _entry(session, site_id, period)
     if entry is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "nothing saved for this month yet")
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "nothing saved for this month yet"
+        )
     two_step = await two_step_review(session)
     allowed = ("reviewed",) if two_step else ("submitted", "reviewed")
     if entry["status"] not in allowed:
@@ -400,7 +430,8 @@ async def approve_month(
     )["submitted_by_ref"]
     if submitted_by == principal.username and await block_self_approval(session):
         raise HTTPException(
-            status.HTTP_403_FORBIDDEN, "you submitted this month — someone else must approve it"
+            status.HTTP_403_FORBIDDEN,
+            "you submitted this month — someone else must approve it",
         )
 
     await session.execute(
@@ -409,7 +440,11 @@ async def approve_month(
             "  approved_by_name = :name, approved_at = now(), updated_at = now() "
             "WHERE id = :id AND status IN ('submitted', 'reviewed')"
         ),
-        {"id": uuid.UUID(entry["id"]), "ref": principal.username, "name": principal.display_name},
+        {
+            "id": uuid.UUID(entry["id"]),
+            "ref": principal.username,
+            "name": principal.display_name,
+        },
     )
     await _audit(
         session,
@@ -432,13 +467,18 @@ async def review_month(
     and passes it to the Approver. Only when two-step review is on."""
     if not await two_step_review(session):
         raise HTTPException(
-            status.HTTP_409_CONFLICT, "two-step review is off — approve the month directly"
+            status.HTTP_409_CONFLICT,
+            "two-step review is off — approve the month directly",
         )
     entry = await _entry(session, site_id, period)
     if entry is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "nothing saved for this month yet")
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "nothing saved for this month yet"
+        )
     if entry["status"] != "submitted":
-        raise HTTPException(status.HTTP_409_CONFLICT, "only a submitted month can be reviewed")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "only a submitted month can be reviewed"
+        )
     submitted_by = (
         await _row(
             session,
@@ -448,7 +488,8 @@ async def review_month(
     )["submitted_by_ref"]
     if submitted_by == principal.username and await block_self_approval(session):
         raise HTTPException(
-            status.HTTP_403_FORBIDDEN, "you submitted this month — someone else must review it"
+            status.HTTP_403_FORBIDDEN,
+            "you submitted this month — someone else must review it",
         )
     await session.execute(
         text(
@@ -456,7 +497,11 @@ async def review_month(
             "  reviewed_by_name = :name, reviewed_at = now(), updated_at = now() "
             "WHERE id = :id AND status = 'submitted'"
         ),
-        {"id": uuid.UUID(entry["id"]), "ref": principal.username, "name": principal.display_name},
+        {
+            "id": uuid.UUID(entry["id"]),
+            "ref": principal.username,
+            "name": principal.display_name,
+        },
     )
     await _audit(
         session,

@@ -75,6 +75,7 @@ function Body({
   const { site, type, data, view } = row;
   const actions = useActions(site.id);
   const findings = useFindings(site.id);
+  const canEdit = useEsg().access.can("lifecycle.edit");
   // Findings and actions feed each other's counts and the lifecycle summary.
   const refresh = () => {
     onActionsChanged();
@@ -91,7 +92,7 @@ function Body({
       siteId={site.id}
       siteopsSiteId={site.siteopsId}
       api={actions}
-      canAdd={!!data.riskCategory && !implDone}
+      canAdd={canEdit && !!data.riskCategory && !implDone}
       canReopen={!implDone}
       planLabel={stepMeta("action_plan", type).short}
       onChanged={refresh}
@@ -148,7 +149,7 @@ function Body({
                   siteId={site.id}
                   source="screening"
                   api={findings}
-                  canAdd={data.steps.screening?.status !== "done"}
+                  canAdd={canEdit && data.steps.screening?.status !== "done"}
                   onChanged={refresh}
                   intro="Note any red flags (e.g. protected land, community objection, contamination) before deciding Go / No-Go."
                 />
@@ -159,7 +160,7 @@ function Body({
                   siteId={site.id}
                   source="assessment"
                   api={findings}
-                  canAdd={!riskDone}
+                  canAdd={canEdit && !riskDone}
                   onChanged={refresh}
                   intro={`Record each parameter the ${stepMeta("assessment", type).short} checked: adequate, or a gap scored by likelihood × severity. The risk category is suggested from these scores.`}
                 />

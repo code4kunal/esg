@@ -203,12 +203,34 @@ async def get_state(session: Db, principal: Can_site_view):
         "FROM compliance_items i LEFT JOIN compliance_item_site_types m ON m.item_id = i.id "
         "GROUP BY i.id ORDER BY i.name",
     )
-    sites = await _rows(session, "SELECT * FROM esg_sites ORDER BY name")
-    team = await _rows(session, "SELECT * FROM esg_site_team")
-    scs = await _rows(session, "SELECT * FROM site_compliances ORDER BY created_at")
+    allowed = principal.site_filter()
+    in_scope = (
+        "(CAST(:allowed AS uuid[]) IS NULL OR {col} = ANY(CAST(:allowed AS uuid[])))"
+    )
+    scope = {"allowed": allowed}
+    sites = await _rows(
+        session,
+        f"SELECT * FROM esg_sites WHERE {in_scope.format(col='id')} ORDER BY name",
+        scope,
+    )
+    team = await _rows(
+        session,
+        f"SELECT * FROM esg_site_team WHERE {in_scope.format(col='site_id')}",
+        scope,
+    )
+    scs = await _rows(
+        session,
+        f"SELECT * FROM site_compliances WHERE {in_scope.format(col='site_id')} "
+        "ORDER BY created_at",
+        scope,
+    )
     docs = await _rows(
         session,
-        "SELECT * FROM compliance_documents ORDER BY site_compliance_id, version",
+        "SELECT d.* FROM compliance_documents d "
+        "JOIN site_compliances sc ON sc.id = d.site_compliance_id "
+        f"WHERE {in_scope.format(col='sc.site_id')} "
+        "ORDER BY d.site_compliance_id, d.version",
+        scope,
     )
 
     team_by_site: dict[Any, dict] = {}
@@ -624,6 +646,11 @@ async def set_item_active(
 @router.post("/sites", status_code=status.HTTP_201_CREATED)
 async def onboard_site(body: OnboardSiteIn, session: Db, principal: Can_site_add):
     """Add a SiteOps site to ESG and generate its checklist from the mapping."""
+    if principal.sites_for("site.add") is not None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "adding a site needs ESG access to all sites",
+        )
     if await _row(
         session,
         "SELECT 1 FROM esg_sites WHERE siteops_site_id = :sid",
