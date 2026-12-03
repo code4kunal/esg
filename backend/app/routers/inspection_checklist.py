@@ -250,7 +250,9 @@ async def _site(session: AsyncSession, site_id: uuid.UUID) -> dict:
     r = (
         (
             await session.execute(
-                text("SELECT id, name, site_type_id FROM esg_sites WHERE id = :id"),
+                text(
+                    "SELECT id, name, site_type_id, also_site_type_ids FROM esg_sites WHERE id = :id"
+                ),
                 {"id": site_id},
             )
         )
@@ -273,10 +275,13 @@ async def site_checklist(session: AsyncSession, site_id: uuid.UUID) -> dict:
                     "LEFT JOIN esg_site_inspection_off o "
                     "  ON o.item_id = i.id AND o.site_id = :s "
                     "WHERE i.active AND (cardinality(i.site_type_ids) = 0 "
-                    "  OR CAST(:t AS uuid) = ANY(i.site_type_ids)) "
+                    "  OR i.site_type_ids && CAST(:t AS uuid[])) "
                     "ORDER BY i.sort, i.label"
                 ),
-                {"s": site_id, "t": site["site_type_id"]},
+                {
+                    "s": site_id,
+                    "t": [site["site_type_id"], *(site["also_site_type_ids"] or [])],
+                },
             )
         )
         .mappings()

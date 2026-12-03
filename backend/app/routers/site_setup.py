@@ -16,6 +16,7 @@ to the client).
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Annotated, Any
 
@@ -41,6 +42,8 @@ from app.schemas.site_setup import (
     SiteTypePatch,
     SubcategoryIn,
     SubcategoryPatch,
+    TeamRoleIn,
+    TeamRolePatch,
     UploadIn,
 )
 from app.services.audit_log import write_audit_trail
@@ -91,6 +94,36 @@ def _iso(v: Any) -> str | None:
     return v.isoformat() if v is not None else None
 
 
+async def _team_roles(session) -> list:
+    return await _rows(session, "SELECT * FROM esg_team_roles ORDER BY sort, label")
+
+
+def _team_role_json(r) -> dict:
+    return {
+        "key": r["key"],
+        "label": r["label"],
+        "required": r["required"],
+        "sort": r["sort"],
+        "active": r["active"],
+        "system": r["system"],
+    }
+
+
+def _team_role_audit_id(key: str) -> uuid.UUID:
+    # audit_trail.record_id is a uuid; team roles are keyed by text
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"esg-team-role:{key}")
+
+
+async def _check_owner_role(session, key: str) -> None:
+    if not await _row(
+        session, "SELECT 1 FROM esg_team_roles WHERE key = :k AND active", {"k": key}
+    ):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"unknown or switched-off team role '{key}'",
+        )
+
+
 async def _audit(session, principal, record_type, record_id, action, **kw):
     await write_audit_trail(
         session,
@@ -126,7 +159,8 @@ SELECT i.id, s.id, s.entity_ref, 'applicable',
        COALESCE(t.person_ref, e.person_ref), COALESCE(t.person_name, e.person_name)
 FROM compliance_items i
 JOIN compliance_item_site_types m ON m.item_id = i.id
-JOIN esg_sites s ON s.site_type_id = m.site_type_id AND s.active
+JOIN esg_sites s ON (s.site_type_id = m.site_type_id
+                     OR m.site_type_id = ANY(s.also_site_type_ids)) AND s.active
 LEFT JOIN esg_site_team t ON t.site_id = s.id AND t.team_role = i.owner_role
 JOIN esg_site_team e ON e.site_id = s.id AND e.team_role = 'esg'
 WHERE i.id = :item_id AND i.active AND i.scope = 'site'
@@ -237,7 +271,9 @@ async def get_state(session: Db, principal: Can_site_view):
     for t in team:
         team_by_site.setdefault(t["site_id"], {})[t["team_role"]] = t
 
+    team_roles = await _team_roles(session)
     return {
+        "teamRoles": [_team_role_json(r) for r in team_roles],
         "siteTypes": [
             {
                 "id": str(r["id"]),
@@ -303,6 +339,7 @@ async def get_state(session: Db, principal: Can_site_view):
                 "organisationRef": s["organisation_ref"],
                 "organisationName": s["organisation_name"],
                 "siteTypeId": str(s["site_type_id"]),
+                "alsoSiteTypeIds": [str(x) for x in (s["also_site_type_ids"] or [])],
                 "stage": s["stage"],
                 "codDate": _iso(s["cod_date"]),
                 "team": {
@@ -366,6 +403,76 @@ async def get_state(session: Db, principal: Can_site_view):
 
 
 # ------------------------------- site types -------------------------------
+
+
+@router.post("/masters/team-roles", status_code=status.HTTP_201_CREATED)
+async def create_team_role(
+    body: TeamRoleIn, session: Db, principal: Can_master_compliance_edit
+):
+    """Setup -> Team roles: a new role a site team can have (who owns items)."""
+    label = " ".join(body.label.split())
+    key = re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")[:40]
+    if not key or not key[0].isalpha():
+        key = f"role_{key}"[:40]
+    if await _row(
+        session,
+        "SELECT 1 FROM esg_team_roles WHERE key = :k OR lower(btrim(label)) = lower(:l)",
+        {"k": key, "l": label},
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "a team role with this name exists"
+        )
+    sort = (
+        await _row(
+            session, "SELECT COALESCE(max(sort), 0) + 10 AS n FROM esg_team_roles"
+        )
+    )["n"]
+    row = await _row(
+        session,
+        "INSERT INTO esg_team_roles (key, label, required, sort) "
+        "VALUES (:k, :l, :r, :s) RETURNING *",
+        {"k": key, "l": label, "r": body.required, "s": sort},
+    )
+    await _audit(session, principal, "team_roles", _team_role_audit_id(key), "create")
+    await session.commit()
+    return _team_role_json(row)
+
+
+@router.patch("/masters/team-roles/{key}")
+async def update_team_role(
+    key: str, body: TeamRolePatch, session: Db, principal: Can_master_compliance_edit
+):
+    row = await _row(session, "SELECT * FROM esg_team_roles WHERE key = :k", {"k": key})
+    if row is None:
+        raise _not_found("team role")
+    if row["system"] and (body.active is False or body.required is False):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "the ESG owner is always required: unassigned items fall back to them",
+        )
+    fields = body.model_dump(exclude_unset=True)
+    if "label" in fields:
+        fields["label"] = " ".join(fields["label"].split())
+        if await _row(
+            session,
+            "SELECT 1 FROM esg_team_roles WHERE key <> :k AND lower(btrim(label)) = lower(:l)",
+            {"k": key, "l": fields["label"]},
+        ):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "a team role with this name exists"
+            )
+    if fields:
+        sets = ", ".join(f"{c} = :{c}" for c in fields)
+        row = await _row(
+            session,
+            f"UPDATE esg_team_roles SET {sets}, updated_at = now() WHERE key = :k RETURNING *",
+            {**fields, "k": key},
+        )
+        await _audit(
+            session, principal, "team_roles", _team_role_audit_id(key), "update"
+        )
+        await session.commit()
+    return _team_role_json(row)
 
 
 @router.post("/masters/site-types", status_code=status.HTTP_201_CREATED)
@@ -552,6 +659,7 @@ async def _save_mapping(session, item_id: uuid.UUID, site_type_ids: list[uuid.UU
 
 
 async def _check_item_refs(session, body: ItemIn) -> None:
+    await _check_owner_role(session, body.owner_role)
     if not await _row(
         session,
         "SELECT 1 FROM compliance_subcategories WHERE id = :id",
@@ -665,15 +773,44 @@ async def onboard_site(body: OnboardSiteIn, session: Db, principal: Can_site_add
         {"id": body.site_type_id},
     ):
         raise _not_found("site type")
+    also_types = [
+        t for t in dict.fromkeys(body.also_site_type_ids) if t != body.site_type_id
+    ]
+    if also_types:
+        found = await _rows(
+            session,
+            "SELECT id FROM site_types WHERE id = ANY(:ids) AND active",
+            {"ids": also_types},
+        )
+        if len(found) != len(also_types):
+            raise _not_found("site type")
+    site_types = [body.site_type_id, *also_types]
+    roles = {r["key"]: r for r in await _team_roles(session)}
+    for key in body.team:
+        if key not in roles or not roles[key]["active"]:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                f"unknown or switched-off team role '{key}'",
+            )
+    missing = [
+        r["label"]
+        for r in roles.values()
+        if r["active"] and r["required"] and r["key"] not in body.team
+    ]
+    if missing:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "the site team needs: " + ", ".join(missing),
+        )
 
     site = await _row(
         session,
         "INSERT INTO esg_sites (siteops_site_id, siteops_code, name, location, project_ref, "
         " project_name, entity_ref, company_name, organisation_ref, organisation_name, "
-        " site_type_id, stage, cod_date, added_by_user_id) "
+        " site_type_id, also_site_type_ids, stage, cod_date, added_by_user_id) "
         "VALUES (:siteops_id, :siteops_code, :name, :location, :project_ref, :project_name, "
         " :entity_id, :company_name, :organisation_ref, :organisation_name, :site_type_id, "
-        " :stage, :cod_date, :added_by) RETURNING id",
+        " :also_types, :stage, :cod_date, :added_by) RETURNING id",
         {
             **body.model_dump(
                 include={
@@ -693,6 +830,7 @@ async def onboard_site(body: OnboardSiteIn, session: Db, principal: Can_site_add
                 }
             ),
             "added_by": principal.user_id,
+            "also_types": also_types,
         },
     )
     site_id = site["id"]
@@ -705,13 +843,14 @@ async def onboard_site(body: OnboardSiteIn, session: Db, principal: Can_site_add
             {"site_id": site_id, "role": role, "ref": member.id, "name": member.name},
         )
 
-    # Mapped items for this site type.
+    # Mapped items for the site's type(s) — once each, even if mapped to both.
     mapped = await _rows(
         session,
-        "SELECT i.id FROM compliance_items i "
-        "JOIN compliance_item_site_types m ON m.item_id = i.id AND m.site_type_id = :type_id "
+        "SELECT DISTINCT i.id FROM compliance_items i "
+        "JOIN compliance_item_site_types m ON m.item_id = i.id "
+        "AND m.site_type_id = ANY(:type_ids) "
         "WHERE i.active AND i.scope = 'site'",
-        {"type_id": body.site_type_id},
+        {"type_ids": site_types},
     )
     mapped_ids = {r["id"] for r in mapped}
     extra_ids = [i for i in dict.fromkeys(body.extra_item_ids) if i not in mapped_ids]

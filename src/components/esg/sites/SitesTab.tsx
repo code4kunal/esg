@@ -32,7 +32,7 @@ import { fmtDate } from "@/lib/esg-data";
 import {
   ACTION_STATUSES,
   STATUS_META,
-  TEAM_ROLES,
+  allTeamRoles,
   countStatuses,
   companiesInEsg,
   companyLabel,
@@ -176,9 +176,22 @@ function StatusCounts({ counts }: { counts: ReturnType<typeof countStatuses> }) 
   );
 }
 
-function TypeChip({ siteTypeId }: { siteTypeId: string }) {
+function TypeChip({ siteTypeId, also = [] }: { siteTypeId: string; also?: string[] }) {
   const { sites } = useEsg();
   const t = sites.state.siteTypes.find((x) => x.id === siteTypeId);
+  if (also.length > 0) {
+    const labels = [siteTypeId, ...also].map(
+      (id) => sites.state.siteTypes.find((x) => x.id === id)?.label ?? id,
+    );
+    return (
+      <span
+        title={`Main path: ${t?.assessmentPath || t?.label || ""}`}
+        className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary"
+      >
+        {labels.join(" + ")}
+      </span>
+    );
+  }
   const key = t?.key ?? siteTypeId; // API ids are uuids; the key says which type it is
   return (
     <span
@@ -432,7 +445,7 @@ function SiteList({ onSelect, onAdd }: { onSelect: (id: string) => void; onAdd?:
                       </span>
                     </span>
                     <span className="hidden min-w-0 flex-col items-start gap-1 md:flex">
-                      <TypeChip siteTypeId={s.siteTypeId} />
+                      <TypeChip siteTypeId={s.siteTypeId} also={s.alsoSiteTypeIds} />
                       <StageBadge site={s} />
                     </span>
                     <span className="hidden min-w-0 items-center gap-1 text-[12px] text-muted-foreground lg:flex">
@@ -621,7 +634,7 @@ function SiteDetail({
           <div className="min-w-0 flex-1 space-y-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-[20px] font-semibold tracking-tight">{site.name}</h2>
-              <TypeChip siteTypeId={site.siteTypeId} />
+              <TypeChip siteTypeId={site.siteTypeId} also={site.alsoSiteTypeIds} />
               <StageBadge site={site} />
             </div>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-2.5 sm:grid-cols-3 lg:grid-cols-6">
@@ -673,11 +686,13 @@ function SiteDetail({
             <Users className="h-3.5 w-3.5 text-primary" aria-hidden /> Site team
           </div>
           <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3 lg:grid-cols-5">
-            {TEAM_ROLES.map((r) => (
-              <Fact key={r.key} label={r.label}>
-                {site.teamNames?.[r.key] || personName(site.team[r.key]) || "—"}
-              </Fact>
-            ))}
+            {allTeamRoles(sites.state)
+              .filter((r) => r.active || site.team[r.key])
+              .map((r) => (
+                <Fact key={r.key} label={r.label}>
+                  {site.teamNames?.[r.key] || personName(site.team[r.key]) || "—"}
+                </Fact>
+              ))}
           </dl>
         </div>
       </PanelCard>

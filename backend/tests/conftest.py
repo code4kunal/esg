@@ -113,6 +113,15 @@ assert SCHEMA_0021_SQL_PATH.is_file(), f"expected {SCHEMA_0021_SQL_PATH}"
 # Migration 0022 (SiteOps access snapshot on esg_users).
 SCHEMA_0022_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0022_siteops_access.sql")
 assert SCHEMA_0022_SQL_PATH.is_file(), f"expected {SCHEMA_0022_SQL_PATH}"
+# Migration 0023 (a site can have more than one site type).
+SCHEMA_0023_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0023_site_both_types.sql")
+assert SCHEMA_0023_SQL_PATH.is_file(), f"expected {SCHEMA_0023_SQL_PATH}"
+# Migration 0024 (ESG roles after the ESG team's organisation).
+SCHEMA_0024_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0024_org_roles.sql")
+assert SCHEMA_0024_SQL_PATH.is_file(), f"expected {SCHEMA_0024_SQL_PATH}"
+# Migration 0025 (site team roles master).
+SCHEMA_0025_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0025_team_roles.sql")
+assert SCHEMA_0025_SQL_PATH.is_file(), f"expected {SCHEMA_0025_SQL_PATH}"
 
 # Reference rows seeded by the migration itself (permission keys, the Admin role,
 # Greenfield/Brownfield). Kept across tests instead of truncated, so every test
@@ -126,6 +135,8 @@ SEEDED_REFERENCE_TABLES = (
     "esg_monitoring_settings",
     # seeded by 0020; tests that change it put it back
     "esg_inspection_items",
+    # seeded by 0025; tests that change it put it back
+    "esg_team_roles",
 )
 
 # ASSUMPTION: these are the env var names app/core/config.py (Phase 3, doesn't
@@ -207,6 +218,9 @@ def apply_schema(db_url: str, s3_container: LocalStackContainer):
         cur.execute(SCHEMA_0020_SQL_PATH.read_text(encoding="utf-8"))
         cur.execute(SCHEMA_0021_SQL_PATH.read_text(encoding="utf-8"))
         cur.execute(SCHEMA_0022_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0023_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0024_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0025_SQL_PATH.read_text(encoding="utf-8"))
 
     os.environ["DATABASE_URL"] = db_url.replace(
         "postgresql://", "postgresql+asyncpg://"

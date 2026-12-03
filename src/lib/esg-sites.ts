@@ -96,17 +96,64 @@ export type ComplianceSubcategory = {
 };
 
 /** Who on the site team owns an item by default. */
-export type TeamRole = "site_manager" | "project_manager" | "hse" | "esg" | "legal";
+/**
+ * A site team role key. The roles come from Setup → Team roles (API:
+ * state.teamRoles); "esg" (ESG owner) is always there and required.
+ */
+export type TeamRole = string;
 
-export const TEAM_ROLES: { key: TeamRole; label: string }[] = [
-  { key: "site_manager", label: "Site manager" },
-  { key: "project_manager", label: "Project manager" },
-  { key: "hse", label: "HSE officer" },
-  { key: "esg", label: "ESG owner" },
-  { key: "legal", label: "Legal / company secretary" },
+export type TeamRoleDef = {
+  key: TeamRole;
+  label: string;
+  required: boolean;
+  sort: number;
+  active: boolean;
+  /** ESG owner: always required, cannot be switched off. */
+  system: boolean;
+};
+
+/** The default roles (local sample mode, or before the API answers). */
+export const TEAM_ROLES: TeamRoleDef[] = [
+  {
+    key: "site_manager",
+    label: "Site manager",
+    required: true,
+    sort: 10,
+    active: true,
+    system: false,
+  },
+  {
+    key: "project_manager",
+    label: "Project manager",
+    required: false,
+    sort: 20,
+    active: true,
+    system: false,
+  },
+  { key: "hse", label: "HSE officer", required: false, sort: 30, active: true, system: false },
+  { key: "esg", label: "ESG owner", required: true, sort: 40, active: true, system: true },
+  {
+    key: "legal",
+    label: "Legal / company secretary",
+    required: false,
+    sort: 50,
+    active: true,
+    system: false,
+  },
 ];
 
-export const teamRoleLabel = (r: TeamRole) => TEAM_ROLES.find((x) => x.key === r)?.label ?? r;
+/** Every team role (active and switched off), in Setup order. */
+export const allTeamRoles = (s: Pick<SitesState, "teamRoles">): TeamRoleDef[] =>
+  [...(s.teamRoles?.length ? s.teamRoles : TEAM_ROLES)].sort(
+    (a, b) => a.sort - b.sort || a.label.localeCompare(b.label),
+  );
+
+/** The roles a site team is made of now (active only). */
+export const teamRolesOf = (s: Pick<SitesState, "teamRoles">): TeamRoleDef[] =>
+  allTeamRoles(s).filter((r) => r.active);
+
+export const teamRoleLabel = (r: TeamRole, roles: TeamRoleDef[] = TEAM_ROLES) =>
+  roles.find((x) => x.key === r)?.label ?? TEAM_ROLES.find((x) => x.key === r)?.label ?? r;
 
 /** Site lifecycle stage. An item "required from COD" is upcoming before it. */
 export type SiteStage = "construction" | "operational";
@@ -171,7 +218,10 @@ export type Site = {
   /** "org:<id>" — the SiteOps organisation (parent company); holds the Group checklist. */
   organisationRef?: string;
   organisationName?: string;
+  /** The MAIN type: decides the lifecycle path (ESIA → ESMP or ESDD → ESAP). */
   siteTypeId: string;
+  /** Further types (e.g. Greenfield + Brownfield); the checklist covers all of them. */
+  alsoSiteTypeIds?: string[];
   stage: SiteStage;
   codDate?: string;
   team: Partial<Record<TeamRole, string>>; // role -> person id
@@ -310,6 +360,8 @@ export type ComplianceView = {
 /* ---------------------------------- state --------------------------------- */
 
 export type SitesState = {
+  /** Setup → Team roles (API). Absent in local sample mode: TEAM_ROLES apply. */
+  teamRoles?: TeamRoleDef[];
   siteTypes: SiteType[];
   categories: ComplianceCategory[];
   subcategories: ComplianceSubcategory[];
@@ -683,8 +735,15 @@ export function companiesInEsg(state: Pick<SitesState, "sites">): { id: string; 
 export const personName = (id?: string) =>
   id ? (PEOPLE.find((p) => p.id === id)?.name ?? id) : "—";
 
-export function applicableItems(items: ComplianceItem[], siteTypeId: string) {
-  return items.filter((i) => i.active && i.scope === "site" && i.siteTypeIds.includes(siteTypeId));
+export function applicableItems(
+  items: ComplianceItem[],
+  siteTypeId: string,
+  alsoSiteTypeIds: string[] = [],
+) {
+  const types = [siteTypeId, ...alsoSiteTypeIds];
+  return items.filter(
+    (i) => i.active && i.scope === "site" && i.siteTypeIds.some((t) => types.includes(t)),
+  );
 }
 
 function ownerFor(item: ComplianceItem, team: Partial<Record<TeamRole, string>>) {
@@ -969,9 +1028,17 @@ export interface SitesWorkflow {
   siteViews: (siteId: string) => ComplianceView[];
   companyViews: (entityId: string) => ComplianceView[];
   view: (siteComplianceId: string) => ComplianceView | null;
-  previewChecklist: (siteTypeId: string) => ComplianceItem[];
+  previewChecklist: (siteTypeId: string, alsoSiteTypeIds?: string[]) => ComplianceItem[];
   // masters
   saveSiteType: (t: Omit<SiteType, "id"> & { id?: string }) => Promise<void>;
+  /** Setup → Team roles: add (no key) or change one. */
+  saveTeamRole: (r: {
+    key?: string;
+    label?: string;
+    required?: boolean;
+    sort?: number;
+    active?: boolean;
+  }) => Promise<void>;
   saveCategory: (c: {
     id?: string;
     name: string;
@@ -1073,8 +1140,47 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
   );
 
   const previewChecklist = useCallback(
-    (siteTypeId: string) => applicableItems(state.items, siteTypeId),
+    (siteTypeId: string, also?: string[]) => applicableItems(state.items, siteTypeId, also),
     [state.items],
+  );
+
+  const saveTeamRole = useCallback(
+    async (r: {
+      key?: string;
+      label?: string;
+      required?: boolean;
+      sort?: number;
+      active?: boolean;
+    }) => {
+      setState((s) => {
+        const roles = allTeamRoles(s);
+        if (r.key) {
+          return {
+            ...s,
+            teamRoles: roles.map((x) =>
+              x.key === r.key ? { ...x, ...r, key: x.key, system: x.system } : x,
+            ),
+          };
+        }
+        const label = (r.label ?? "").trim();
+        const key = slug(label).replace(/-/g, "_") || newId("role");
+        return {
+          ...s,
+          teamRoles: [
+            ...roles,
+            {
+              key,
+              label,
+              required: !!r.required,
+              sort: Math.max(0, ...roles.map((x) => x.sort)) + 10,
+              active: true,
+              system: false,
+            },
+          ],
+        };
+      });
+    },
+    [],
   );
 
   const saveSiteType = useCallback(async (t: Omit<SiteType, "id"> & { id?: string }) => {
@@ -1364,6 +1470,7 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
       view,
       previewChecklist,
       saveSiteType,
+      saveTeamRole,
       saveCategory,
       saveSubcategory,
       saveItem,
@@ -1388,6 +1495,7 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
       view,
       previewChecklist,
       saveSiteType,
+      saveTeamRole,
       saveCategory,
       saveSubcategory,
       saveItem,

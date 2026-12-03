@@ -9,9 +9,18 @@ import { AlertsPanel } from "./AlertsPanel";
 import { InvestorsPanel } from "./InvestorsPanel";
 import { InspectionChecklistPanel } from "./InspectionChecklistPanel";
 import { UsersAccessPanel } from "./UsersAccessPanel";
+import { TeamRolesPanel } from "./TeamRolesPanel";
+import { teamRolesOf } from "@/lib/esg-sites";
 
 type Step =
-  "types" | "categories" | "compliances" | "alerts" | "inspection" | "investors" | "access";
+  | "types"
+  | "team"
+  | "categories"
+  | "compliances"
+  | "alerts"
+  | "inspection"
+  | "investors"
+  | "access";
 
 /**
  * Setup (the masters), as three steps in the order an admin fills them.
@@ -31,6 +40,13 @@ export function SetupTab() {
       title: "Site types",
       summary: `${activeTypes} types · decides which compliances a site gets`,
       done: activeTypes > 0,
+    },
+    {
+      key: "team",
+      n: 0,
+      title: "Team roles",
+      summary: `${teamRolesOf(state).length} roles · who owns each compliance at a site`,
+      done: true, // seeded with the standard roles
     },
     {
       key: "categories",
@@ -76,7 +92,9 @@ export function SetupTab() {
     },
   ];
   // Users & access is for Admins only
-  const steps = allSteps.filter((s) => s.key !== "access" || access.can("access.manage"));
+  const steps = allSteps
+    .filter((s) => s.key !== "access" || access.can("access.manage"))
+    .map((s, i) => ({ ...s, n: i + 1 }));
 
   return (
     <div className="space-y-4">
@@ -152,6 +170,7 @@ export function SetupTab() {
 
       <div>
         {step === "types" && <SiteTypesPanel />}
+        {step === "team" && <TeamRolesPanel />}
         {step === "categories" && <CategoriesPanel />}
         {step === "compliances" && <ComplianceListPanel />}
         {step === "alerts" && <AlertsPanel />}
