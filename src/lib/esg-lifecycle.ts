@@ -77,6 +77,9 @@ export type SiteLifecycle = {
     residualMax: number | null;
     /** Category from residual scores + open monitoring gaps — the review's suggestion. */
     residualCategory: RiskCategory;
+    /** Greenfield ESIA — potential impact analysis: impacts found / without mitigation. */
+    impacts?: number;
+    impactsUnmitigated?: number;
   };
   /** Monitoring evidence (6A inspections, 6B data book & registers). */
   monitoring?: {
@@ -263,8 +266,69 @@ export function deriveLifecycle(
   };
 }
 
+/* ------------------- maintain operations & periodic review ------------------ */
+
+/** Months between periodic risk reviews once the risk is reduced (higher risk → more often). */
+export const REVIEW_EVERY_MONTHS: Record<RiskCategory, number> = { A: 3, B: 6, C: 12, D: 12 };
+
+export type PeriodicReview = {
+  category: RiskCategory;
+  everyMonths: number;
+  lastReview: string;
+  /** ISO date the next periodic review is due. */
+  nextDue: string;
+  /** Negative when overdue. */
+  daysLeft: number;
+  overdue: boolean;
+  /** Due within 30 days, or overdue. */
+  dueSoon: boolean;
+};
+
+/**
+ * After a "risk reduced" review the site maintains operations at the lower
+ * risk profile, with ongoing monitoring and a periodic review every
+ * REVIEW_EVERY_MONTHS[category]. Null while the site is not in that state.
+ */
+export function periodicReview(
+  lc: SiteLifecycle | undefined,
+  today = new Date(),
+): PeriodicReview | null {
+  const last = lc?.reviews[0];
+  if (!lc || !last?.reduced || !lc.riskCategory) return null;
+  const impl = lc.steps.implementation;
+  if (impl?.status !== "done" || (impl.completedAt ?? "") > last.reviewedAt) return null;
+  const category = lc.riskCategory;
+  const everyMonths = REVIEW_EVERY_MONTHS[category];
+  const d = new Date(`${last.reviewedAt.slice(0, 10)}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + everyMonths);
+  const nextDue = d.toISOString().slice(0, 10);
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const daysLeft = Math.round((d.getTime() - todayUtc) / 86_400_000);
+  return {
+    category,
+    everyMonths,
+    lastReview: last.reviewedAt,
+    nextDue,
+    daysLeft,
+    overdue: daysLeft < 0,
+    dueSoon: daysLeft <= 30,
+  };
+}
+
 export function phaseLabel(phase: Phase, siteType: SiteTypeKey): string {
   return phase === "monitoring" ? "Monitoring" : stepMeta(phase, siteType).short;
+}
+
+/** The phase as people say it: after a reduced review, "Maintain operations". */
+export function phaseText(phase: Phase, siteType: SiteTypeKey, lc?: SiteLifecycle): string {
+  if (phase !== "monitoring") return phaseLabel(phase, siteType);
+  const pr = periodicReview(lc);
+  if (!pr) return "Monitoring";
+  return pr.overdue
+    ? "Periodic review overdue"
+    : pr.dueSoon
+      ? "Periodic review due"
+      : "Maintain operations";
 }
 
 /* ---------------------------------- hook ---------------------------------- */

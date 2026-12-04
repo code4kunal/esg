@@ -979,6 +979,11 @@ export function branchCounts(
 
 export type StatusCounts = Record<ComplianceStatus, number> & { total: number; done: number };
 
+/**
+ * Status counts. `total` = items due now: N/A and "not due yet" (needed only
+ * from COD on a site still being built) are left out, so compliance % =
+ * done / total judges a site only on what it must already have.
+ */
 export function countStatuses(views: ComplianceView[]): StatusCounts {
   const c = {
     missing: 0,
@@ -994,7 +999,7 @@ export function countStatuses(views: ComplianceView[]): StatusCounts {
   } as StatusCounts;
   for (const v of views) {
     c[v.status]++;
-    if (v.status !== "na") c.total++;
+    if (v.status !== "na" && v.status !== "upcoming") c.total++;
     if (v.status === "valid" || v.status === "expiring") c.done++;
   }
   return c;

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, CloudOff, Loader2, Search } from "lucide-react";
+import { Check, CloudOff, Loader2, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -50,8 +50,47 @@ export function OnboardSiteWizard({
   onOpenChange: (o: boolean) => void;
   onCreated: (siteId: string) => void;
 }) {
-  const { sites } = useEsg();
+  const { sites, access } = useEsg();
   const { state } = sites;
+  // Team roles this site does without (optional ones removed in the Team step)
+  const [removedRoles, setRemovedRoles] = useState<Set<string>>(new Set());
+  const [newRole, setNewRole] = useState<string | null>(null);
+  const [savingRole, setSavingRole] = useState(false);
+  const siteRoles = teamRolesOf(state).filter((r) => r.required || !removedRoles.has(r.key));
+  const addableRoles = teamRolesOf(state).filter((r) => !r.required && removedRoles.has(r.key));
+  const removeRole = (key: string) => {
+    setRemovedRoles((x) => new Set(x).add(key));
+    setDraft((d) => {
+      const team = { ...d.team };
+      const teamNames = { ...d.teamNames };
+      delete team[key];
+      delete teamNames[key];
+      return { ...d, team, teamNames };
+    });
+  };
+  const addRole = (key: string) =>
+    setRemovedRoles((x) => {
+      const n = new Set(x);
+      n.delete(key);
+      return n;
+    });
+  const createRole = async () => {
+    const label = (newRole ?? "").trim();
+    if (!label) return;
+    setSavingRole(true);
+    try {
+      // saved in Setup → Team roles, so other sites can use it too; it shows here at once
+      await sites.saveTeamRole({ label });
+      setNewRole(null);
+      toast.success(`${label} added to the team roles`);
+    } catch (e) {
+      toast.error("Could not add the role", {
+        description: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setSavingRole(false);
+    }
+  };
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState<SiteDraft>(EMPTY);
   const [excluded, setExcluded] = useState<Record<string, string>>({}); // itemId -> N/A reason
@@ -120,6 +159,8 @@ export function OnboardSiteWizard({
     setExcluded({});
     setExtra([]);
     setQ("");
+    setRemovedRoles(new Set());
+    setNewRole(null);
   };
 
   const close = (o: boolean) => {
@@ -470,12 +511,29 @@ export function OnboardSiteWizard({
           <div className="space-y-3">
             <p className="text-[12px] text-muted-foreground">
               Each compliance is owned by one of these people; anything without a person here goes
-              to the ESG owner. Roles marked * are required. The roles are managed in Setup → Team
-              roles.
+              to the ESG owner. Roles marked * are required. Remove roles this site does not have
+              (×), or add the ones it needs.
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {teamRolesOf(state).map((r) => (
-                <Field key={r.key} label={r.required ? `${r.label} *` : r.label} id={`t-${r.key}`}>
+              {siteRoles.map((r) => (
+                <Field
+                  key={r.key}
+                  label={r.required ? `${r.label} *` : r.label}
+                  id={`t-${r.key}`}
+                  action={
+                    r.required ? undefined : (
+                      <button
+                        type="button"
+                        onClick={() => removeRole(r.key)}
+                        className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                        aria-label={`Remove ${r.label} from this site's team`}
+                        title="Not needed at this site"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )
+                  }
+                >
                   <PersonPicker
                     id={`t-${r.key}`}
                     siteopsSiteId={draft.siteopsId}
@@ -493,6 +551,68 @@ export function OnboardSiteWizard({
                   />
                 </Field>
               ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-border/70 px-3 py-2.5">
+              {newRole === null ? (
+                <>
+                  <span className="text-[12px] text-muted-foreground">Add a role:</span>
+                  {addableRoles.map((r) => (
+                    <button
+                      key={r.key}
+                      type="button"
+                      onClick={() => addRole(r.key)}
+                      className="inline-flex items-center gap-1 rounded-full border border-border/70 px-2.5 py-1 text-[12px] hover:border-primary/40 hover:bg-primary/5"
+                    >
+                      <Plus className="h-3 w-3" /> {r.label}
+                    </button>
+                  ))}
+                  {access.can("master.compliance.edit") && (
+                    <button
+                      type="button"
+                      onClick={() => setNewRole("")}
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-primary hover:bg-primary/10"
+                    >
+                      <Plus className="h-3 w-3" /> New role…
+                    </button>
+                  )}
+                  {addableRoles.length === 0 && !access.can("master.compliance.edit") && (
+                    <span className="text-[12px] text-muted-foreground">
+                      every role is already on this site
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Input
+                    autoFocus
+                    value={newRole}
+                    onChange={(e) => setNewRole(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void createRole();
+                      if (e.key === "Escape") setNewRole(null);
+                    }}
+                    placeholder="e.g. OHS trainer, Finance officer"
+                    className="h-8 min-w-[220px] flex-1 text-[12.5px]"
+                    aria-label="New role name"
+                  />
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8"
+                    onClick={() => setNewRole(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-8"
+                    disabled={savingRole || !newRole.trim()}
+                    onClick={() => void createRole()}
+                  >
+                    {savingRole ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Add role"}
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -638,16 +758,27 @@ function Field({
   label,
   id,
   className,
+  action,
   children,
 }: {
   label: string;
   id: string;
   className?: string;
+  /** e.g. a remove button, at the right of the label */
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div className={cn("space-y-1", className)}>
-      <Label htmlFor={id} className="text-[12px]">
+      {action ? (
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor={id} className="text-[12px]">
+            {label}
+          </Label>
+          {action}
+        </div>
+      ) : null}
+      <Label htmlFor={id} className={cn("text-[12px]", action && "hidden")}>
         {label}
       </Label>
       {children}

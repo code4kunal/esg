@@ -147,7 +147,11 @@ async def test_close_needs_actions_done_and_delete_rules(async_client, db_conn):
     from test_site_setup import _onboard, _state
 
     resp = await _onboard(
-        async_client, h, await _state(async_client, h), siteopsId="so-202", siteopsCode="X-02"
+        async_client,
+        h,
+        await _state(async_client, h),
+        siteopsId="so-202",
+        siteopsCode="X-02",
     )
     site2 = resp.json()["id"]
     resp = await async_client.post(
@@ -156,3 +160,31 @@ async def test_close_needs_actions_done_and_delete_rules(async_client, db_conn):
         json={"title": "x", "ownerRef": "u", "dueDate": "2026-12-31", "findingId": f},
     )
     assert resp.status_code in (409, 422)
+
+
+@pytest.mark.asyncio
+async def test_greenfield_esia_needs_impact_mitigation(async_client, db_conn):
+    """Greenfield ESIA: potential impact analysis — each impact needs a mitigation."""
+    h = await _admin(async_client, db_conn)
+    site = await _site(async_client, h)  # greenfield
+    await _screened(async_client, h, site)
+    fid = await add_finding(
+        async_client, h, site, result="gap", kind="impact", title="Dust during build"
+    )
+    lc = (await async_client.get(f"{API}/sites/{site}/lifecycle", headers=h)).json()
+    assert lc["findings"]["impacts"] == 1
+    assert lc["findings"]["impactsUnmitigated"] == 1
+    resp = await _act(
+        async_client, h, site, "assessment", action="complete", documentName="ESIA.pdf"
+    )
+    assert resp.status_code == 422 and "potential impact" in resp.text
+
+    resp = await async_client.patch(
+        f"{API}/findings/{fid}", headers=h, json={"mitigation": "Water sprinkling"}
+    )
+    assert resp.status_code == 200, resp.text
+    resp = await _act(
+        async_client, h, site, "assessment", action="complete", documentName="ESIA.pdf"
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["findings"]["impactsUnmitigated"] == 0

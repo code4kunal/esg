@@ -333,3 +333,588 @@
     transition: none;
   }
 }
+
+/* ── brand panel on deep teal ─────────────────────────────── */
+.si-orb-ondark {
+  background: color-mix(in oklab, #34d399 26%, transparent) !important;
+}
+.si-orb-ondark-b {
+  background: color-mix(in oklab, #22d3ee 18%, transparent) !important;
+}
+.si-grid-ondark {
+  opacity: 0.5;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+}
+.si-accent-ondark {
+  background-image: linear-gradient(100deg, #6ee7b7 0%, #5eead4 35%, #a7f3d0 70%, #6ee7b7 100%);
+}
+
+/* rising sparks (tiny glowing particles) */
+@keyframes siSpark {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-110vh);
+    opacity: 0;
+  }
+}
+.si-spark {
+  position: absolute;
+  bottom: -10px;
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: #6ee7b7;
+  box-shadow: 0 0 10px 2px rgba(110, 231, 183, 0.6);
+  animation: siSpark 11s linear var(--d, 0s) infinite;
+}
+
+/* journey: a light pulse travels the line; each node lights as it passes */
+@keyframes siFlow {
+  0% {
+    left: 0%;
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  75% {
+    left: 100%;
+    opacity: 1;
+  }
+  85%,
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+.si-flow {
+  position: absolute;
+  top: -3px;
+  width: 56px;
+  height: 7px;
+  margin-left: -28px;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, #a7f3d0, rgba(52, 211, 153, 0.5) 50%, transparent);
+  filter: blur(0.5px);
+  animation: siFlow 6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes siNode {
+  0%,
+  14% {
+    border-color: rgba(110, 231, 183, 0.9);
+    color: #ecfdf5;
+    box-shadow:
+      0 0 0 4px rgba(52, 211, 153, 0.18),
+      0 0 24px rgba(52, 211, 153, 0.45);
+  }
+  30%,
+  100% {
+    border-color: rgba(255, 255, 255, 0.15);
+    color: rgba(255, 255, 255, 0.8);
+    box-shadow: none;
+  }
+}
+.si-node {
+  animation: siNode 6s ease-out var(--d, 0s) infinite;
+}
+
+/* pillar cards */
+.si-pillar {
+  transition:
+    transform 0.25s ease,
+    border-color 0.25s ease,
+    background-color 0.25s ease;
+}
+.si-pillar:hover {
+  transform: translateY(-2px);
+  border-color: rgba(110, 231, 183, 0.35);
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+/* ── sign-in side ─────────────────────────────────────────── */
+.si-orb-c {
+  width: 520px;
+  height: 520px;
+  right: -200px;
+  top: -180px;
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  animation: siDriftB 24s ease-in-out infinite alternate;
+}
+.si-dots {
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--foreground) 9%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 50%, black 20%, transparent 75%);
+}
+
+/* card: a slowly turning light around its border */
+@property --si-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes siTurn {
+  to {
+    --si-angle: 360deg;
+  }
+}
+.si-ring {
+  position: relative;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--si-angle),
+    var(--border) 0deg,
+    var(--border) 200deg,
+    color-mix(in oklab, var(--primary) 85%, transparent) 260deg,
+    #34d399 300deg,
+    var(--border) 360deg
+  );
+  animation: siTurn 7s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-spark,
+  .si-flow {
+    display: none;
+  }
+  .si-node,
+  .si-ring,
+  .si-orb-c {
+    animation: none;
+  }
+  .si-pillar {
+    transition: none;
+  }
+}
+
+/* short screens: keep the brand panel to headline + journey */
+@media (max-height: 760px) {
+  .si-tall-only {
+    display: none;
+  }
+}
+
+/* ── illustrated scene (LoginScene.tsx) ───────────────────── */
+@keyframes scDrive {
+  from {
+    transform: translateX(-260px);
+  }
+  to {
+    transform: translateX(1060px);
+  }
+}
+@keyframes scDriveBack {
+  from {
+    transform: translateX(1400px);
+  }
+  to {
+    transform: translateX(-300px);
+  }
+}
+.sc-bus {
+  animation: scDrive 16s linear infinite;
+}
+.sc-bus-back {
+  animation: scDriveBack 24s linear -9s infinite;
+}
+@keyframes scLane {
+  to {
+    stroke-dashoffset: -68;
+  }
+}
+.sc-lane {
+  animation: scLane 1.6s linear infinite;
+}
+@keyframes scTwinkle {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.1;
+  }
+}
+.sc-twinkle {
+  animation: scTwinkle 5s ease-in-out infinite;
+}
+@keyframes scCharge {
+  0%,
+  100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 3px #22c55e);
+  }
+  50% {
+    opacity: 0.35;
+    filter: none;
+  }
+}
+.sc-charge {
+  animation: scCharge 1.8s ease-in-out infinite;
+}
+@keyframes scGlow {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.sc-glow {
+  animation: scGlow 6s ease-in-out infinite;
+}
+@media (max-height: 760px) {
+  .si-hero {
+    font-size: 34px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-bus,
+  .sc-bus-back,
+  .sc-lane,
+  .sc-twinkle,
+  .sc-charge,
+  .sc-glow {
+    animation: none;
+  }
+}
+
+/* ── more motion ──────────────────────────────────────────── */
+/* headline lines slide up from behind a mask */
+@keyframes siLineUp {
+  from {
+    transform: translateY(105%);
+  }
+  to {
+    transform: none;
+  }
+}
+.si-line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.06em;
+}
+.si-line > span {
+  display: inline-block;
+  animation: siLineUp 0.9s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) both;
+}
+
+/* scene details */
+.sc-bob {
+  animation: scBob 0.5s ease-in-out infinite alternate;
+}
+@keyframes scBob {
+  to {
+    transform: translateY(-0.8px);
+  }
+}
+.sc-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: scSpin 0.6s linear infinite;
+}
+@keyframes scSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sc-rays {
+  transform-origin: 640px 150px;
+  animation: scSpin 60s linear infinite;
+}
+.sc-cloud {
+  animation: scCloud 80s linear infinite;
+}
+@keyframes scCloud {
+  from {
+    transform: translateX(-160px);
+  }
+  to {
+    transform: translateX(900px);
+  }
+}
+.sc-birds {
+  animation: scBirds 26s linear infinite;
+}
+@keyframes scBirds {
+  from {
+    transform: translate(-60px, 120px);
+  }
+  to {
+    transform: translate(880px, 60px);
+  }
+}
+.sc-flap {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: scFlap 0.45s ease-in-out infinite alternate;
+}
+@keyframes scFlap {
+  to {
+    transform: scaleY(0.4);
+  }
+}
+.sc-sweep {
+  animation: scSweep 5s ease-in-out infinite;
+}
+@keyframes scSweep {
+  0% {
+    transform: translateX(0) skewX(-20deg);
+  }
+  60%,
+  100% {
+    transform: translateX(270px) skewX(-20deg);
+  }
+}
+.sc-energy {
+  animation: scEnergy 1.2s linear infinite;
+}
+@keyframes scEnergy {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+.sc-leaf {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: scLeaf 8s ease-out infinite;
+}
+@keyframes scLeaf {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0);
+  }
+  10% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(46px, -120px) rotate(320deg);
+  }
+}
+
+/* sign-in side: aurora, floating leaves, card float, badge, CTA */
+.si-aurora-a {
+  width: 380px;
+  height: 380px;
+  left: -120px;
+  bottom: -120px;
+  background: color-mix(in oklab, #34d399 16%, transparent);
+  animation: siDriftA 18s ease-in-out infinite alternate;
+}
+.si-aurora-b {
+  width: 300px;
+  height: 300px;
+  right: 10%;
+  bottom: 18%;
+  background: color-mix(in oklab, #38bdf8 10%, transparent);
+  animation: siDriftB 21s ease-in-out infinite alternate;
+}
+.si-float-leaf {
+  bottom: -24px;
+  opacity: 0;
+  animation: siLeafUp var(--s, 16s) linear var(--d, 0s) infinite;
+}
+@keyframes siLeafUp {
+  0% {
+    opacity: 0;
+    transform: translateY(0) rotate(0);
+  }
+  12% {
+    opacity: 0.35;
+  }
+  85% {
+    opacity: 0.25;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-105vh) translateX(40px) rotate(260deg);
+  }
+}
+.si-float {
+  animation:
+    siTurn 7s linear infinite,
+    siFloat 6s ease-in-out infinite;
+}
+@keyframes siFloat {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
+}
+.si-badge {
+  animation: siBadge 4s ease-in-out infinite;
+}
+.si-badge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid #34d399;
+  animation: siBadgeRing 2.6s ease-out infinite;
+}
+@keyframes siBadge {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  50% {
+    transform: rotate(-8deg) scale(1.05);
+  }
+}
+@keyframes siBadgeRing {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+.si-cta {
+  background-image: linear-gradient(
+    110deg,
+    var(--primary) 0%,
+    color-mix(in oklab, var(--primary) 70%, #34d399) 50%,
+    var(--primary) 100%
+  );
+  background-size: 200% 100%;
+  animation: siCta 4s ease-in-out infinite;
+}
+@keyframes siCta {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+.si-fields input {
+  transition:
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
+}
+.si-fields input:focus {
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 18%, transparent);
+  border-color: var(--primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-line > span,
+  .sc-bob,
+  .sc-spin,
+  .sc-rays,
+  .sc-cloud,
+  .sc-birds,
+  .sc-flap,
+  .sc-sweep,
+  .sc-energy,
+  .si-float,
+  .si-badge,
+  .si-badge::after,
+  .si-cta,
+  .si-aurora-a,
+  .si-aurora-b {
+    animation: none;
+  }
+  .sc-leaf,
+  .si-float-leaf {
+    display: none;
+  }
+}
+
+/* ── brand panel: night (dark theme) / day (light theme) ──── */
+.si-hero-panel {
+  background: #0b2e33;
+}
+:root:not(.dark) .si-hero-panel {
+  background: linear-gradient(180deg, #cdeef0 0%, #dff4f6 45%, #e9f8f4 100%);
+}
+:root:not(.dark) .si-grid-ondark {
+  background-image:
+    linear-gradient(to right, rgba(15, 118, 110, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 118, 110, 0.07) 1px, transparent 1px);
+}
+:root:not(.dark) .si-accent-ondark {
+  background-image: linear-gradient(100deg, #0f766e 0%, #059669 35%, #0d9488 70%, #0f766e 100%);
+}
+:root:not(.dark) .si-orb-ondark {
+  background: color-mix(in oklab, #fde68a 45%, transparent) !important;
+}
+:root:not(.dark) .si-spark {
+  background: #fbbf24;
+  box-shadow: 0 0 10px 2px rgba(251, 191, 36, 0.5);
+}
+
+/* daytime scene */
+:root:not(.dark) .sc-sunglow {
+  fill: url(#sc-sun-day);
+}
+:root:not(.dark) .sc-ray {
+  fill: #fbbf24;
+}
+:root:not(.dark) .sc-disc {
+  fill: #fcd34d;
+  opacity: 0.95;
+}
+:root:not(.dark) .sc-cloud-body {
+  opacity: 0.95;
+}
+:root:not(.dark) .sc-cloud-body ellipse {
+  fill: #ffffff;
+}
+:root:not(.dark) .sc-bird {
+  stroke: #334155;
+}
+:root:not(.dark) .sc-hill {
+  fill: #9dd6c4;
+}
+:root:not(.dark) .sc-tower {
+  fill: #94a3b8;
+}
+:root:not(.dark) .sc-blade {
+  fill: #ffffff;
+  stroke: #94a3b8;
+  stroke-width: 0.6;
+}
+:root:not(.dark) .sc-bld-a {
+  fill: #7fb3b4;
+}
+:root:not(.dark) .sc-bld-b {
+  fill: #8fc2c0;
+}
+:root:not(.dark) .sc-win {
+  fill: #e0f2fe;
+  opacity: 0.8;
+}
+:root:not(.dark) .sc-depot {
+  fill: #5c9ea1;
+}
+:root:not(.dark) .sc-depot-top {
+  fill: #4a8a8d;
+}
+:root:not(.dark) .sc-door {
+  fill: #2f6f72;
+}
+:root:not(.dark) .sc-ground {
+  fill: #3f7366;
+}
+:root:not(.dark) .sc-fadefill {
+  fill: url(#sc-fade-day);
+}

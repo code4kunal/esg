@@ -320,7 +320,8 @@ async def _period(
         (
             await session.execute(
                 text(
-                    "SELECT register, category, quantity, unit, event_date FROM esg_site_events "
+                    "SELECT site_id, register, category, quantity, unit, event_date "
+                    "FROM esg_site_events "
                     "WHERE site_id = ANY(:ids) AND event_date >= :a AND event_date < :b "
                     "AND register IN ('hazardous_waste', 'solid_waste')"
                 ),
@@ -332,6 +333,12 @@ async def _period(
     )
     waste_rows = waste_skipped = 0
     for e in events:
+        # investor view: register entries count only in Data-portal-approved months
+        if (
+            approved_only
+            and (e["site_id"], e["event_date"].isoformat()[:7]) not in approved
+        ):
+            continue
         mt = _waste_mt(e["quantity"], e["unit"], f.get("waste_kg_per_litre", 0.9))
         if mt is None:
             waste_skipped += 1

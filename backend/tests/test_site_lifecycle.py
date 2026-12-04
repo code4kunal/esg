@@ -221,6 +221,21 @@ async def test_risk_review_loop(async_client, db_conn):
     assert body["steps"]["action_plan"]["status"] == "done"
     assert len(body["reviews"]) == 2
 
+    # Maintain operations: a periodic review that keeps C holds the profile.
+    resp = await async_client.post(
+        url, headers=h, json={"riskCategory": "C", "notes": "periodic review"}
+    )
+    body = resp.json()
+    assert body["reviews"][0]["reduced"] is True
+    assert body["steps"]["action_plan"]["status"] == "done"
+    # A rise (C → B) reopens the plan.
+    resp = await async_client.post(
+        url, headers=h, json={"riskCategory": "B", "notes": "new spill found"}
+    )
+    body = resp.json()
+    assert body["reviews"][0]["reduced"] is False
+    assert body["steps"]["action_plan"]["status"] == "in_progress"
+
 
 @pytest.mark.asyncio
 async def test_lifecycle_needs_permission(async_client, db_conn):

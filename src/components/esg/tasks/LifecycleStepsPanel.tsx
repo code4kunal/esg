@@ -3,7 +3,7 @@ import { CheckCircle2, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { needsSignIn, signInAgain } from "@/lib/esg-api";
-import { stepMeta, type StepKey } from "@/lib/esg-lifecycle";
+import { periodicReview, stepMeta, type StepKey } from "@/lib/esg-lifecycle";
 import { EmptyState, useEsg } from "../primitives";
 import { fmtDate } from "@/lib/esg-data";
 import { periodLabel, recentPeriods } from "@/lib/esg-site-monitoring";
@@ -99,6 +99,19 @@ export function monitoringTasks(rows: LifecycleRow[], now = new Date()): Monitor
           ? `Flow 7 · ${r.data.findings.residualMissing} gap(s) to re-score`
           : `Flow 7 · residual scores suggest ${r.data.findings.residualCategory}`,
         overdue: false,
+        target: "review",
+      });
+    // Maintain operations: the periodic risk review, shown from 30 days before it is due
+    const pr = periodicReview(r.data, now);
+    if (pr?.dueSoon)
+      out.push({
+        key: `mp-${r.site.id}`,
+        row: r,
+        title: "Periodic risk review: is the lower risk profile holding?",
+        detail: `Maintain operations · category ${pr.category}, every ${pr.everyMonths} months · ${
+          pr.overdue ? `overdue since ${fmtDate(pr.nextDue)}` : `due ${fmtDate(pr.nextDue)}`
+        }`,
+        overdue: pr.overdue,
         target: "review",
       });
   }
