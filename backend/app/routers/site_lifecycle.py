@@ -247,6 +247,16 @@ async def act_on_step(
                 "record what the assessment checked and found before completing it",
             )
         if (
+            step == "assessment"
+            and current["siteTypeKey"] == "greenfield"
+            and findings["impactsUnmitigated"] > 0
+        ):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                f"potential impact analysis: {findings['impactsUnmitigated']} impact(s) "
+                "have no mitigation measure yet",
+            )
+        if (
             step == "risk_category"
             and body.risk_category is not None
             and body.risk_category != findings["suggestedCategory"]
@@ -432,7 +442,9 @@ async def record_risk_review(
     residual score on every assessed gap. The residual category (derived)
     is the suggestion; choosing another needs the reason in the notes.
     Not reduced → the action plan and implementation reopen (new revision).
-    D is the lowest category, so staying at D counts as reduced."""
+    D is the lowest category, so staying at D counts as reduced. Once a review
+    was reduced (maintain operations), a periodic review that keeps the
+    category also counts as reduced; only a higher risk reopens the plan."""
     current = await _one(session, site_id)
     if any(current["steps"].get(s, {}).get("status") != "done" for s in STEPS):
         raise HTTPException(
@@ -463,7 +475,12 @@ async def record_risk_review(
             status.HTTP_409_CONFLICT, "the site has no risk category yet"
         )
     new = body.risk_category
-    reduced = new > previous or new == previous == "D"
+    # Maintaining operations after a reduced review: a periodic review that
+    # keeps the category holds the lower risk profile; only a rise reopens.
+    maintaining = bool(current["reviews"]) and current["reviews"][0]["reduced"]
+    reduced = (
+        new > previous or new == previous == "D" or (maintaining and new == previous)
+    )
     who = {"ref": principal.username, "name": principal.display_name}
 
     await session.execute(

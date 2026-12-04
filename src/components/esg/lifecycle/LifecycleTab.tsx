@@ -3,7 +3,14 @@ import { ChevronDown, ChevronRight, GitBranch, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { needsSignIn, signInAgain } from "@/lib/esg-api";
-import { RISK_META, STEP_KEYS, phaseLabel, type Phase } from "@/lib/esg-lifecycle";
+import {
+  RISK_META,
+  STEP_KEYS,
+  periodicReview,
+  phaseLabel,
+  phaseText,
+  type Phase,
+} from "@/lib/esg-lifecycle";
 import { EmptyState, PanelCard, useEsg } from "../primitives";
 import { useLifecycleRows } from "./useLifecycleRows";
 import { EsmsLifecycleDiagram, type DiagramProject } from "../esms/EsmsLifecycleDiagram";
@@ -51,7 +58,9 @@ export function LifecycleTab({ initialSub }: { initialSub?: string }) {
           ? {
               reason: `Over the ${r.view.targetDays ?? ""}-day window for ${phaseLabel(r.view.phase, r.type)}`,
             }
-          : undefined,
+          : periodicReview(r.data)?.overdue
+            ? { reason: "Periodic risk review overdue" }
+            : undefined,
       })),
     [rows],
   );
@@ -243,7 +252,9 @@ export function LifecycleTab({ initialSub }: { initialSub?: string }) {
                               </span>
                               <span className="hidden text-[12px] capitalize md:block">{type}</span>
                               <span className="min-w-0 text-[12.5px]">
-                                <span className="font-medium">{phaseLabel(view.phase, type)}</span>
+                                <span className="font-medium">
+                                  {phaseText(view.phase, type, data)}
+                                </span>
                                 {view.phase !== "monitoring" && !view.started && (
                                   <span className="text-muted-foreground"> · not started</span>
                                 )}
@@ -364,8 +375,11 @@ function diagramNode(r: LifecycleRow): string {
     case "action_plan":
       return r.view.planRevision > 1 ? "update_esap" : g ? "formulate_esmp" : "formulate_esap";
     case "implementation":
-      return "implement_esap_esmp";
-    default:
-      return r.data.reviews[0]?.reduced ? "periodic_review" : "monitor_review";
+      return g ? "implement_esmp" : "implement_esap";
+    default: {
+      // reduced → maintain operations; from 30 days before the periodic review → that box
+      const pr = periodicReview(r.data);
+      return pr ? (pr.dueSoon ? "periodic_review" : "maintain_ops") : "monitor_review";
+    }
   }
 }

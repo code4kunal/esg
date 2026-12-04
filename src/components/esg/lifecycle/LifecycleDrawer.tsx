@@ -1,5 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, CircleDot, Loader2, RotateCcw, ShieldCheck, TriangleAlert } from "lucide-react";
+import {
+  CalendarClock,
+  Check,
+  CircleDot,
+  Loader2,
+  RotateCcw,
+  ShieldCheck,
+  TriangleAlert,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +32,7 @@ import { esgApi } from "@/lib/esg-api";
 import { FileField, FileLink } from "../FileField";
 import type { UploadedFile } from "@/lib/esg-files";
 import {
+  periodicReview,
   RISK_META,
   STEP_KEYS,
   stepMeta,
@@ -156,14 +165,31 @@ function Body({
               ) : k === "assessment" &&
                 data.steps.screening?.status === "done" &&
                 screeningDecision !== "no_go" ? (
-                <FindingsList
-                  siteId={site.id}
-                  source="assessment"
-                  api={findings}
-                  canAdd={canEdit && !riskDone}
-                  onChanged={refresh}
-                  intro={`Record each parameter the ${stepMeta("assessment", type).short} checked: adequate, or a gap scored by likelihood × severity. The risk category is suggested from these scores.`}
-                />
+                <>
+                  <FindingsList
+                    siteId={site.id}
+                    source="assessment"
+                    api={findings}
+                    canAdd={canEdit && !riskDone}
+                    onChanged={refresh}
+                    intro={
+                      type === "greenfield"
+                        ? "Risk identification & analysis: record each parameter the ESIA checked — adequate, or a gap scored by likelihood × severity. Record what the project will cause as type “Impact”."
+                        : `Record each parameter the ${stepMeta("assessment", type).short} checked: adequate, or a gap scored by likelihood × severity. The risk category is suggested from these scores.`
+                    }
+                  />
+                  {type === "greenfield" && (
+                    <ImpactAnalysis
+                      impacts={findings.findings.filter(
+                        (f) =>
+                          f.source === "assessment" && f.result === "gap" && f.kind === "impact",
+                      )}
+                      canEdit={canEdit && data.steps.assessment?.status !== "done"}
+                      findings={findings}
+                      onChanged={refresh}
+                    />
+                  )}
+                </>
               ) : k === "risk_category" && data.steps.assessment?.status === "done" ? (
                 <RiskSuggestion findings={fs} chosen={data.riskCategory} />
               ) : k === "action_plan" && data.riskCategory ? (
@@ -180,11 +206,13 @@ function Body({
             blocker={
               k === "assessment" && fs.assessed === 0
                 ? "Record at least one finding (adequate or gap) from the assessment."
-                : k === "action_plan" && fs.unanswered > 0
-                  ? `${fs.unanswered} open gap${fs.unanswered === 1 ? " has" : "s have"} no action yet — add an action for each.`
-                  : k === "implementation" && data.actions.open > 0
-                    ? `${data.actions.open} action${data.actions.open === 1 ? "" : "s"} still open — close or drop them first.`
-                    : null
+                : k === "assessment" && type === "greenfield" && (fs.impactsUnmitigated ?? 0) > 0
+                  ? `Potential impact analysis: ${fs.impactsUnmitigated} impact${fs.impactsUnmitigated === 1 ? " has" : "s have"} no mitigation yet.`
+                  : k === "action_plan" && fs.unanswered > 0
+                    ? `${fs.unanswered} open gap${fs.unanswered === 1 ? " has" : "s have"} no action yet — add an action for each.`
+                    : k === "implementation" && data.actions.open > 0
+                      ? `${data.actions.open} action${data.actions.open === 1 ? "" : "s"} still open — close or drop them first.`
+                      : null
             }
           />
         ))}
@@ -501,7 +529,13 @@ function MonitoringItem({
 
   const prev = data.riskCategory;
   const chosen = cat ?? suggested;
-  const reduced = prev ? chosen > prev || (chosen === prev && chosen === "D") : null;
+  // Maintaining operations after a reduced review: holding the category is fine.
+  const maintaining = !!data.reviews[0]?.reduced;
+  const reduced = prev
+    ? chosen > prev || (chosen === prev && (chosen === "D" || maintaining))
+    : null;
+  const pr = periodicReview(data);
+  const [reviewNow, setReviewNow] = useState(false);
   const assessedGaps = findings.findings.filter(
     (f) => f.result === "gap" && f.source !== "monitoring",
   );
@@ -521,7 +555,8 @@ function MonitoringItem({
       const latest = r.reviews[0];
       if (latest?.reduced)
         toast.success("Risk review recorded", {
-          description: "Risk reduced — ready for reporting.",
+          description:
+            "Lower risk profile — maintain operations; the next periodic review is scheduled.",
         });
       else
         toast.warning("Risk not reduced", {
@@ -554,11 +589,59 @@ function MonitoringItem({
         </h3>
         <p className="mt-0.5 text-[12px] leading-relaxed text-muted-foreground">
           6A monthly EHS inspection and 6B data book & registers (in Monitoring) show whether the
-          plan works. Then re-score each gap and review the category: reduced → reporting; not
-          reduced → update the plan and implement again.
+          plan works. Then re-score each gap and review the category: reduced → maintain operations
+          with periodic reviews; not reduced → update the plan and implement again.
         </p>
 
-        {active && (
+        {active && pr && (
+          <div
+            className={cn(
+              "mt-2.5 rounded-xl border p-3 text-[12.5px]",
+              pr.overdue
+                ? "border-destructive/40 bg-destructive/5"
+                : pr.dueSoon
+                  ? "border-warning/40 bg-warning/5"
+                  : "border-success/40 bg-success/5",
+            )}
+          >
+            <p className="font-semibold text-success">
+              Maintain operations · lower risk profile ({RISK_META[pr.category].label})
+            </p>
+            <p className="mt-1 flex items-start gap-1.5 text-muted-foreground">
+              <CalendarClock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span>
+                Ongoing monitoring continues (6A inspections, 6B data). Next periodic risk review{" "}
+                <b
+                  className={cn(
+                    pr.overdue
+                      ? "text-destructive"
+                      : pr.dueSoon
+                        ? "text-warning"
+                        : "text-foreground",
+                  )}
+                >
+                  {pr.overdue
+                    ? `overdue since ${fmtDate(pr.nextDue)}`
+                    : `due ${fmtDate(pr.nextDue)}`}
+                </b>{" "}
+                — every {pr.everyMonths} months for category {pr.category}. Keeping the category
+                holds the profile; a higher risk reopens the plan.
+              </span>
+            </p>
+            {!pr.dueSoon && !reviewNow && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-2 h-7 text-[12px]"
+                onClick={() => setReviewNow(true)}
+              >
+                Review now
+              </Button>
+            )}
+          </div>
+        )}
+
+        {active && (!pr || pr.dueSoon || reviewNow) && (
           <div className="mt-2.5 space-y-3 rounded-xl border border-border/60 bg-muted/20 p-3">
             <ul className="space-y-2 text-[12.5px]">
               <Evidence
@@ -722,7 +805,12 @@ function MonitoringItem({
                   <span className="font-medium">
                     {r.previousCategory} → {r.newCategory}{" "}
                     <span className={r.reduced ? "text-success" : "text-destructive"}>
-                      · {r.reduced ? "reduced" : "not reduced"}
+                      ·{" "}
+                      {!r.reduced
+                        ? "not reduced"
+                        : r.previousCategory === r.newCategory
+                          ? "held (periodic review)"
+                          : "reduced"}
                     </span>
                   </span>
                   <span className="text-muted-foreground">
@@ -736,6 +824,124 @@ function MonitoringItem({
           </ul>
         )}
       </div>
+    </li>
+  );
+}
+
+/** Greenfield ESIA sub-step: each potential impact, its score and its mitigation. */
+function ImpactAnalysis({
+  impacts,
+  canEdit,
+  findings,
+  onChanged,
+}: {
+  impacts: Finding[];
+  canEdit: boolean;
+  findings: ReturnType<typeof useFindings>;
+  onChanged: () => void;
+}) {
+  const missing = impacts.filter((f) => f.status === "open" && !f.mitigation?.trim()).length;
+  return (
+    <div className="mt-3 rounded-xl border border-border/60 bg-muted/20 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[12.5px] font-semibold">Potential impact analysis</p>
+        <span
+          className={cn(
+            "text-[11.5px] font-medium",
+            impacts.length === 0
+              ? "text-muted-foreground"
+              : missing
+                ? "text-warning"
+                : "text-success",
+          )}
+        >
+          {impacts.length === 0
+            ? "No impacts recorded"
+            : missing
+              ? `${missing} of ${impacts.length} need a mitigation`
+              : `${impacts.length} impact${impacts.length === 1 ? "" : "s"} · all mitigated`}
+        </span>
+      </div>
+      <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+        What the new project will cause (land, dust, noise, traffic, community), how severe and
+        likely, and the mitigation the ESMP will carry. Add impacts above as type “Impact”.
+      </p>
+      {impacts.length > 0 && (
+        <ul className="mt-2 space-y-1.5">
+          {impacts.map((f) => (
+            <ImpactRow
+              key={f.id}
+              f={f}
+              canEdit={canEdit}
+              findings={findings}
+              onChanged={onChanged}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ImpactRow({
+  f,
+  canEdit,
+  findings,
+  onChanged,
+}: {
+  f: Finding;
+  canEdit: boolean;
+  findings: ReturnType<typeof useFindings>;
+  onChanged: () => void;
+}) {
+  const [text, setText] = useState(f.mitigation ?? "");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await findings.edit(f.id, { mitigation: text.trim() });
+      onChanged();
+    } catch (e) {
+      toast.error("Could not save the mitigation", {
+        description: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const dirty = text.trim() !== (f.mitigation ?? "").trim();
+  return (
+    <li className="rounded-lg border border-border/50 bg-card px-2.5 py-2 text-[12px]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate font-medium">
+          <span className="mr-1 text-muted-foreground">{f.psArea}</span>
+          {f.title}
+        </span>
+        <ScoreChip score={f.score} label={SEVERITY[(f.severity ?? 1) - 1]?.toLowerCase() ?? ""} />
+      </div>
+      {canEdit ? (
+        <div className="mt-1.5 flex gap-1.5">
+          <Input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Mitigation, e.g. water sprinkling twice a day"
+            aria-label={`Mitigation for ${f.title}`}
+            className="h-7 text-[12px]"
+          />
+          <Button
+            size="sm"
+            className="h-7 px-2 text-[12px]"
+            disabled={busy || !dirty || !text.trim()}
+            onClick={() => void save()}
+          >
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Save"}
+          </Button>
+        </div>
+      ) : (
+        <p className="mt-0.5 text-muted-foreground">
+          {f.mitigation?.trim() ? `Mitigation: ${f.mitigation}` : "No mitigation recorded"}
+        </p>
+      )}
     </li>
   );
 }

@@ -139,7 +139,13 @@ async def findings_summary(session: AsyncSession, site_ids: list[uuid.UUID]) -> 
         "  max(CASE WHEN f.result = 'gap' AND f.source <> 'monitoring' "
         "    THEN f.residual_likelihood * f.residual_severity "
         "    WHEN f.result = 'gap' AND f.status = 'open' "
-        "    THEN f.likelihood * f.severity END) AS residual_max "
+        "    THEN f.likelihood * f.severity END) AS residual_max, "
+        # Greenfield ESIA: potential impact analysis (impacts and their mitigation)
+        "  count(*) FILTER (WHERE f.source = 'assessment' AND f.result = 'gap' "
+        "    AND f.kind = 'impact') AS impacts, "
+        "  count(*) FILTER (WHERE f.source = 'assessment' AND f.result = 'gap' "
+        "    AND f.kind = 'impact' AND f.status = 'open' "
+        "    AND coalesce(btrim(f.mitigation), '') = '') AS impacts_unmitigated "
         "FROM esg_site_findings f WHERE f.site_id = ANY(:ids) GROUP BY f.site_id",
         {"ids": site_ids},
     )
@@ -157,6 +163,8 @@ async def findings_summary(session: AsyncSession, site_ids: list[uuid.UUID]) -> 
             "residualMissing": r["residual_missing"],
             "residualMax": r["residual_max"],
             "residualCategory": category_for(r["residual_max"]),
+            "impacts": r["impacts"],
+            "impactsUnmitigated": r["impacts_unmitigated"],
         }
     return out
 
@@ -173,6 +181,8 @@ EMPTY_SUMMARY = {
     "residualMissing": 0,
     "residualMax": None,
     "residualCategory": "D",
+    "impacts": 0,
+    "impactsUnmitigated": 0,
 }
 
 

@@ -215,7 +215,7 @@ export function OverviewPanel({ sites }: { sites: Site[] }) {
   );
 }
 
-function usePortalHistory(): PortalMonth[] {
+export function usePortalHistory(): PortalMonth[] {
   const [months, setMonths] = useState<PortalMonth[]>([]);
   useEffect(() => {
     if (ESG_DATA_SOURCE !== "api") return;

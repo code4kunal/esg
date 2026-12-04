@@ -57,6 +57,14 @@ async def test_monthly_approved_only(async_client, db_conn):
             "VALUES (%s, %s, 'approved', 'x')",
             (site, P1),
         )
+        # waste register: 2 MT in the approved month, 5 MT in the unapproved one
+        for period, qty in ((P1, 2), (P2, 5)):
+            cur.execute(
+                "INSERT INTO esg_site_events (site_id, register, event_date, category, "
+                "quantity, unit, created_by_ref) VALUES (%s, 'solid_waste', %s, 'Dry', "
+                "%s, 'MT', 'x')",
+                (site, f"{period}-15", qty),
+            )
 
     url = f"{API}/reports/monthly?fy={FY}&siteId={site}"
     all_months = (await async_client.get(url, headers=h)).json()
@@ -68,4 +76,12 @@ async def test_monthly_approved_only(async_client, db_conn):
     status = approved["coverage"]["bySite"][0]["monthStatus"]
     assert status[0] == "submitted" and status[1] == "awaiting"
     assert approved["months"][1]["values"]["km"] is None
+    # register waste follows the same rule: only the approved month counts
+    may_all = all_months["months"][1]["values"]["waste_total_mt"]
+    assert may_all is not None and may_all >= 5
+    assert approved["months"][1]["values"]["waste_total_mt"] in (None, 0)
+    assert approved["months"][0]["values"]["waste_total_mt"] >= 2
+    assert (
+        approved["total"]["waste_total_mt"] <= all_months["total"]["waste_total_mt"] - 5
+    )
     assert P2 == approved["months"][1]["month"]

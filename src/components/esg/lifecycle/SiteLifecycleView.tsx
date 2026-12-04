@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtDate } from "@/lib/esg-data";
-import { RISK_META, phaseLabel, stepMeta, type StepKey } from "@/lib/esg-lifecycle";
+import { RISK_META, phaseText, stepMeta, type StepKey } from "@/lib/esg-lifecycle";
 import { itemBranch, type Branch, type ComplianceView } from "@/lib/esg-sites";
 import {
   useDataBook,
@@ -209,7 +209,7 @@ export function SiteLifecycleView({
         <b>{site.name}</b>
         <span className="text-muted-foreground">
           · {site.companyName ?? site.location ?? ""} · in{" "}
-          <b className="text-foreground">{phaseLabel(view.phase, type)}</b>
+          <b className="text-foreground">{phaseText(view.phase, type, data)}</b>
           {sinceDate ? ` since ${fmtDate(sinceDate.slice(0, 10))}` : ""}
         </span>
         {view.overdue && (

@@ -125,9 +125,12 @@ export function useAlertSettings() {
 
 /* ------------------------------- derivation ------------------------------- */
 
+// Calendar-date arithmetic in UTC: starting at IST midnight and reading the
+// result back with toISOString() landed one day early (IST midnight is the
+// previous day in UTC), so every due date showed a day too soon.
 const addDays = (iso: string, days: number) => {
-  const d = new Date(`${iso.slice(0, 10)}T00:00:00+05:30`);
-  d.setDate(d.getDate() + days);
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 };
 

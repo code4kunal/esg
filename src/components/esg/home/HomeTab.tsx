@@ -27,6 +27,9 @@ import { countStatuses, type ComplianceView } from "@/lib/esg-sites";
 import { isFiltered } from "@/lib/esg-filter";
 import { VIZ_CSS } from "../monitoring/overview/overview-data";
 import { complianceScope, useHomeMonthly } from "@/lib/esg-home";
+import { ClimateImpactCard, ExpiringCard, PeopleSafetyCard, useHomeInsights } from "./HomeInsights";
+import { EsgAtAGlance } from "./EsgAtAGlance";
+import { projectOf } from "@/lib/esg-filter";
 import { PanelCard, useEsg } from "../primitives";
 import { DataSourceNotice } from "../sites/SitesTab";
 import { useReviewQueue } from "../sites/ReviewQueue";
@@ -108,6 +111,34 @@ export function HomeTab() {
     inv, // investors see approved months only
   );
   const siteViews = useCallback((id: string) => sites.siteViews(id), [sites]);
+  // investor view: the site-months whose data was approved (monthly report, approved only)
+  const approvedMonths = useMemo(() => {
+    const out = new Set<string>();
+    const months = monthly.data?.months ?? [];
+    for (const b of monthly.data?.coverage.bySite ?? []) {
+      (b.monthStatus ?? []).forEach((st, i) => {
+        if (st === "submitted" && months[i]) out.add(`${b.siteId}|${months[i].month}`);
+      });
+    }
+    return out;
+  }, [monthly.data]);
+  const insights = useHomeInsights(filter.fy, activeSites, inv ? approvedMonths : null);
+  // every checklist item in scope: the sites' own and their companies'
+  const scopedViews = useMemo(
+    () => [
+      ...scopedSites.flatMap((s) => sites.siteViews(s.id)),
+      ...[...new Set(scopedSites.map((s) => s.entityId))].flatMap((e) => sites.companyViews(e)),
+    ],
+    [scopedSites, sites],
+  );
+  const whereOf = useCallback(
+    (v: ComplianceView) => {
+      if (v.sc.siteId) return state.sites.find((x) => x.id === v.sc.siteId)?.name ?? "Site";
+      const s = state.sites.find((x) => x.entityId === v.sc.entityId);
+      return `${s?.companyName ?? "Company"} (company)`;
+    },
+    [state.sites],
+  );
   const siteName = useMemo(() => {
     const m = new Map(state.sites.map((x) => [x.id, x.name]));
     return (id: string) => m.get(id) ?? "Unknown site";
@@ -145,18 +176,25 @@ export function HomeTab() {
     let done = 0;
     let total = 0;
     let needs = 0;
+    let upcoming = 0;
     for (const r of perSite) {
       done += r.c.done;
       total += r.c.total;
       needs += r.needs;
+      upcoming += r.c.upcoming;
     }
-    return { done, total, needs, pct: total ? Math.round((done / total) * 100) : 0 };
+    return { done, total, needs, upcoming, pct: total ? Math.round((done / total) * 100) : 0 };
   }, [perSite]);
 
   const escalated = tasks.filter((t) => t.esc.level).length;
   const openActions = scopedActions.filter((a) => a.status === "open");
   const overdueActions = openActions.filter((a) => (daysOverdue(a) ?? 0) > 0);
-  const brown = perSite.filter((r) => r.type === "brownfield").length;
+  // site types: a Brownfield + Greenfield site counts as "both"
+  const both = activeSites.filter((s) => (s.alsoSiteTypeIds?.length ?? 0) > 0).length;
+  const brown = perSite.filter(
+    (r) => r.type === "brownfield" && !(r.site.alsoSiteTypeIds?.length ?? 0),
+  ).length;
+  const green = activeSites.length - brown - both;
 
   const phases = useMemo(() => {
     const c: Partial<Record<Phase, number>> = {};
@@ -292,20 +330,38 @@ export function HomeTab() {
         </PanelCard>
       ) : (
         <>
+          {/* the investor-facing summary: impact chain + E / S / G */}
+          <EsgAtAGlance
+            fy={filter.fy}
+            monthly={monthly.data}
+            insights={insights}
+            investorName={investor?.name}
+            gov={{
+              sites: activeSites.length,
+              projects: new Set(activeSites.map(projectOf)).size,
+              compliancePct: totals.pct,
+              complianceDone: totals.done,
+              complianceDue: totals.total,
+              risk: phases.risk,
+              inMonitoring: phases.c.monitoring ?? 0,
+              openActions: openActions.length,
+              overdueActions: overdueActions.length,
+            }}
+          />
           {/* KPI tiles */}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             <Tile
               icon={Building2}
               label="Sites in ESG"
               value={activeSites.length}
-              hint={`${brown} brownfield · ${activeSites.length - brown} greenfield`}
+              hint={`${brown} brownfield · ${green} greenfield${both ? ` · ${both} both` : ""}`}
               onClick={() => goto("sites")}
             />
             <Tile
               icon={ShieldCheck}
               label="Compliance"
               value={`${totals.pct}%`}
-              hint={`${totals.done} of ${totals.total} items in force`}
+              hint={`${totals.done} of ${totals.total} due${totals.upcoming ? ` · ${totals.upcoming} later` : ""}`}
               bar={totals.pct}
               onClick={() => goto("sites")}
             />
@@ -493,7 +549,18 @@ export function HomeTab() {
 
           {/* FY figures (submitted data book months) */}
           <HomeKpis fy={filter.fy} {...monthly} approvedOnly={inv} />
+          <ClimateImpactCard fy={filter.fy} insights={insights} approvedOnly={inv} />
           <HomeTrendCharts fy={filter.fy} data={monthly.data} loading={monthly.loading} />
+          {!inv && (
+            <div className="grid gap-3 xl:grid-cols-2">
+              <PeopleSafetyCard
+                fy={filter.fy}
+                insights={insights}
+                onOpen={() => goto("monitoring")}
+              />
+              <ExpiringCard views={scopedViews} where={whereOf} onOpen={() => goto("tasks")} />
+            </div>
+          )}
           {!inv && (
             <DataCoverageGrid
               fy={filter.fy}

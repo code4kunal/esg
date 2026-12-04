@@ -1,17 +1,16 @@
 import { useEffect, useState } from "react";
 import {
-  Activity,
-  ClipboardCheck,
+  BadgeCheck,
+  Building2,
   Database,
   FileBarChart2,
-  GitBranch,
   LayoutDashboard,
-  ListTodo,
-  MapPinned,
+  ListChecks,
   PanelLeftClose,
   PanelLeftOpen,
-  Settings2,
+  Settings,
   ShieldCheck,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 import { TransvoltLogo } from "@/components/brand/TransvoltLogo";
@@ -23,14 +22,14 @@ import { useEsg } from "./primitives";
 
 const ICONS: Record<string, LucideIcon> = {
   overview: LayoutDashboard,
-  sites: MapPinned,
-  lifecycle: GitBranch,
-  monitoring: Activity,
+  sites: Building2,
+  lifecycle: Workflow,
+  monitoring: ShieldCheck,
   portal: Database,
-  tasks: ListTodo,
-  review: ClipboardCheck,
+  tasks: ListChecks,
+  review: BadgeCheck,
   reports: FileBarChart2,
-  masters: Settings2,
+  masters: Settings,
 };
 
 /**
@@ -40,56 +39,56 @@ const ICONS: Record<string, LucideIcon> = {
 type Tone = { tile: string; on: string; row: string; bar: string };
 const TONES: Record<string, Tone> = {
   overview: {
-    tile: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
-    on: "bg-sky-500 text-white shadow-sky-500/30",
+    tile: "bg-gradient-to-br from-sky-400/20 to-sky-500/5 text-sky-600 ring-1 ring-inset ring-sky-500/20 dark:text-sky-300",
+    on: "bg-gradient-to-br from-sky-400 to-sky-600 text-white ring-1 ring-inset ring-white/20 shadow-lg shadow-sky-500/30",
     row: "bg-sky-500/10",
     bar: "bg-sky-500",
   },
   sites: {
-    tile: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
-    on: "bg-emerald-500 text-white shadow-emerald-500/30",
+    tile: "bg-gradient-to-br from-emerald-400/20 to-emerald-500/5 text-emerald-600 ring-1 ring-inset ring-emerald-500/20 dark:text-emerald-300",
+    on: "bg-gradient-to-br from-emerald-400 to-emerald-600 text-white ring-1 ring-inset ring-white/20 shadow-lg shadow-emerald-500/30",
     row: "bg-emerald-500/10",
     bar: "bg-emerald-500",
   },
   lifecycle: {
-    tile: "bg-violet-500/12 text-violet-600 dark:text-violet-400",
-    on: "bg-violet-500 text-white shadow-violet-500/30",
+    tile: "bg-gradient-to-br from-violet-400/20 to-violet-500/5 text-violet-600 ring-1 ring-inset ring-violet-500/20 dark:text-violet-300",
+    on: "bg-gradient-to-br from-violet-400 to-violet-600 text-white ring-1 ring-inset ring-white/20 shadow-lg shadow-violet-500/30",
     row: "bg-violet-500/10",
     bar: "bg-violet-500",
   },
   monitoring: {
-    tile: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
-    on: "bg-amber-500 text-white shadow-amber-500/30",
+    tile: "bg-gradient-to-br from-amber-400/20 to-amber-500/5 text-amber-600 ring-1 ring-inset ring-amber-500/20 dark:text-amber-300",
+    on: "bg-gradient-to-br from-amber-400 to-amber-600 text-white ring-1 ring-inset ring-white/20 shadow-lg shadow-amber-500/30",
     row: "bg-amber-500/10",
     bar: "bg-amber-500",
   },
   portal: {
-    tile: "bg-cyan-500/12 text-cyan-600 dark:text-cyan-400",
-    on: "bg-cyan-500 text-white shadow-cyan-500/30",
+    tile: "bg-gradient-to-br from-cyan-400/20 to-cyan-500/5 text-cyan-600 ring-1 ring-inset ring-cyan-500/20 dark:text-cyan-300",
+    on: "bg-gradient-to-br from-cyan-400 to-cyan-600 text-white ring-1 ring-inset ring-white/20 shadow-lg shadow-cyan-500/30",
     row: "bg-cyan-500/10",
     bar: "bg-cyan-500",
   },
   tasks: {
-    tile: "bg-rose-500/12 text-rose-600 dark:text-rose-400",
-    on: "bg-rose-500 text-white shadow-rose-500/30",
+    tile: "bg-gradient-to-br from-rose-400/20 to-rose-500/5 text-rose-600 ring-1 ring-inset ring-rose-500/20 dark:text-rose-300",
+    on: "bg-gradient-to-br from-rose-400 to-rose-600 text-white ring-1 ring-inset ring-white/20 shadow-lg shadow-rose-500/30",
     row: "bg-rose-500/10",
     bar: "bg-rose-500",
   },
   review: {
-    tile: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-400",
-    on: "bg-indigo-500 text-white shadow-indigo-500/30",
+    tile: "bg-gradient-to-br from-indigo-400/20 to-indigo-500/5 text-indigo-600 ring-1 ring-inset ring-indigo-500/20 dark:text-indigo-300",
+    on: "bg-gradient-to-br from-indigo-400 to-indigo-600 text-white ring-1 ring-inset ring-white/20 shadow-lg shadow-indigo-500/30",
     row: "bg-indigo-500/10",
     bar: "bg-indigo-500",
   },
   reports: {
-    tile: "bg-teal-500/12 text-teal-600 dark:text-teal-400",
-    on: "bg-teal-500 text-white shadow-teal-500/30",
+    tile: "bg-gradient-to-br from-teal-400/20 to-teal-500/5 text-teal-600 ring-1 ring-inset ring-teal-500/20 dark:text-teal-300",
+    on: "bg-gradient-to-br from-teal-400 to-teal-600 text-white ring-1 ring-inset ring-white/20 shadow-lg shadow-teal-500/30",
     row: "bg-teal-500/10",
     bar: "bg-teal-500",
   },
   masters: {
-    tile: "bg-slate-500/12 text-slate-600 dark:text-slate-300",
-    on: "bg-slate-600 text-white shadow-slate-500/30",
+    tile: "bg-gradient-to-br from-slate-400/20 to-slate-500/5 text-slate-600 ring-1 ring-inset ring-slate-500/20 dark:text-slate-300",
+    on: "bg-gradient-to-br from-slate-400 to-slate-600 text-white ring-1 ring-inset ring-white/20 shadow-lg shadow-slate-500/30",
     row: "bg-slate-500/10",
     bar: "bg-slate-500",
   },
@@ -112,7 +111,7 @@ const HINTS: Record<string, string> = {
 /** Sidebar groups, top to bottom. Areas not listed here go under "More". */
 const GROUPS: { title: string; keys: string[] }[] = [
   { title: "Overview", keys: ["overview"] },
-  { title: "Sites", keys: ["sites", "lifecycle", "monitoring", "portal"] },
+  { title: "Sites", keys: ["lifecycle", "sites", "monitoring", "portal"] },
   { title: "Work", keys: ["tasks", "review"] },
   { title: "Outputs", keys: ["reports"] },
   { title: "Admin", keys: ["masters"] },
@@ -172,14 +171,15 @@ export function EsgSideNav({ area }: { area: string }) {
     .filter((g) => g.items.length > 0);
 
   const roleName = access.role ? (ROLE_NAMES[access.role] ?? access.role) : null;
-  const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
 
   return (
     <TooltipProvider delayDuration={150}>
       <nav
         aria-label="ESG areas"
         className={cn(
-          "flex h-full flex-col border-r border-border/60 bg-card/85 backdrop-blur-xl transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          // "dark": the menu always uses the dark theme tokens, in light mode too —
+          // a dark navigation beside a light work area, and the icons stand out.
+          "dark flex h-full flex-col border-r border-white/10 bg-[#0B2E33] text-foreground transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
           collapsed ? "w-[72px]" : "w-[248px]",
         )}
       >
@@ -191,14 +191,50 @@ export function EsgSideNav({ area }: { area: string }) {
           )}
         >
           {collapsed ? (
-            <img src="/favicon.png" alt="Transvolt" className="h-[18px] w-auto" />
+            <NavTip show label="Expand menu">
+              <button
+                type="button"
+                onClick={toggle}
+                aria-label="Expand menu"
+                aria-expanded={false}
+                className="group/brand relative flex h-9 w-9 items-center justify-center rounded-xl transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              >
+                <img
+                  src="/favicon.png"
+                  alt="Transvolt"
+                  className="h-[18px] w-auto transition-opacity group-hover/brand:opacity-0"
+                />
+                <PanelLeftOpen
+                  className="absolute h-4 w-4 text-muted-foreground opacity-0 transition-opacity group-hover/brand:opacity-100"
+                  aria-hidden
+                />
+              </button>
+            </NavTip>
           ) : (
-            <span className="flex min-w-0 items-center gap-2.5">
-              <TransvoltLogo className="h-[14px]" />
-              <span className="rounded-md bg-primary/10 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.14em] text-primary">
-                ESG
+            <>
+              <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                <TransvoltLogo className="h-[14px]" />
+                <span className="rounded-md bg-primary/10 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.14em] text-primary">
+                  ESG
+                </span>
               </span>
-            </span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={toggle}
+                    aria-label="Collapse menu"
+                    aria-expanded
+                    className="-mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  >
+                    <PanelLeftClose className="h-4 w-4" aria-hidden />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right" sideOffset={10}>
+                  Collapse menu
+                </TooltipContent>
+              </Tooltip>
+            </>
           )}
         </div>
 
@@ -220,7 +256,7 @@ export function EsgSideNav({ area }: { area: string }) {
               )}
               <ul className="space-y-0.5">
                 {g.items.map((a) => {
-                  const Icon = ICONS[a.key] ?? Settings2;
+                  const Icon = ICONS[a.key] ?? Settings;
                   const on = a.key === area;
                   const tone = TONES[a.key] ?? DEFAULT_TONE;
                   return (
@@ -285,7 +321,7 @@ export function EsgSideNav({ area }: { area: string }) {
           ))}
         </div>
 
-        {/* footer — role and collapse */}
+        {/* footer — the person's role */}
         <div
           className={cn(
             "shrink-0 space-y-1 border-t border-border/60 p-3",
@@ -312,21 +348,6 @@ export function EsgSideNav({ area }: { area: string }) {
               </div>
             </NavTip>
           )}
-          <NavTip show={collapsed} label="Expand menu">
-            <button
-              type="button"
-              onClick={toggle}
-              aria-label={collapsed ? "Expand menu" : "Collapse menu"}
-              aria-expanded={!collapsed}
-              className={cn(
-                "flex items-center rounded-xl text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                collapsed ? "h-9 w-9 justify-center" : "w-full gap-2.5 px-3 py-2",
-              )}
-            >
-              <ToggleIcon className="h-4 w-4 shrink-0" aria-hidden />
-              {!collapsed && "Collapse menu"}
-            </button>
-          </NavTip>
         </div>
       </nav>
     </TooltipProvider>
