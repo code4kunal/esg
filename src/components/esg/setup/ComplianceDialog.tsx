@@ -23,17 +23,47 @@ import {
   BRANCHES,
   COMPLIANCE_TYPES,
   allTeamRoles,
+  companiesInEsg,
+  companyItemApplies,
+  companyTypeOf,
+  companyTypesOf,
   type Branch,
+  type ComplianceItem,
   type ComplianceType,
-  type ItemDraft,
   type ItemScope,
   type RequiredFrom,
+  type SaveItemInput,
   type SitesState,
   type TeamRole,
 } from "@/lib/esg-sites";
 import { useEsg } from "../primitives";
 
-export type ItemEdit = ItemDraft & { id?: string; active?: boolean };
+export type ItemEdit = SaveItemInput;
+
+/**
+ * How many existing sites / companies match the item's rules but don't have
+ * it yet — they get it on save if "add to existing" stays on.
+ */
+function newHolders(state: SitesState, v: ItemEdit): { n: number; what: string } {
+  const it = { ...v, id: v.id ?? "", active: v.active ?? true } as ComplianceItem;
+  const has = (pred: (sc: SitesState["siteCompliances"][number]) => boolean) =>
+    !!v.id && state.siteCompliances.some((sc) => sc.itemId === v.id && pred(sc));
+  if (v.scope === "site") {
+    const n = state.sites.filter(
+      (s) =>
+        s.active &&
+        [s.siteTypeId, ...(s.alsoSiteTypeIds ?? [])].some((t) => v.siteTypeIds.includes(t)) &&
+        !has((sc) => sc.siteId === s.id),
+    ).length;
+    return { n, what: n === 1 ? "site" : "sites" };
+  }
+  const n = companiesInEsg(state).filter(
+    (c) =>
+      companyItemApplies(it, companyTypeOf(state, c.id)) &&
+      !has((sc) => !sc.siteId && sc.entityId === c.id),
+  ).length;
+  return { n, what: n === 1 ? "company" : "companies" };
+}
 
 /** A new compliance: applies to every active site type until the admin narrows it. */
 export function blankCompliance(state: SitesState, subcategoryId = ""): ItemEdit {
@@ -53,6 +83,9 @@ export function blankCompliance(state: SitesState, subcategoryId = ""): ItemEdit
     active: true,
     branch: null,
     complianceType: "permit",
+    companyTypeIds: [],
+    reference: false,
+    pushToExisting: true,
   };
 }
 
@@ -128,7 +161,11 @@ export function ComplianceDialog({
     v.name.trim() !== "" &&
     v.authority.trim() !== "" &&
     (v.scope === "company" || v.siteTypeIds.length > 0) &&
-    (!v.hasExpiry || ((v.validityMonths ?? 0) > 0 && v.leadDays >= 0));
+    (v.reference || !v.hasExpiry || ((v.validityMonths ?? 0) > 0 && v.leadDays >= 0));
+  const reach = v ? newHolders(state, v) : { n: 0, what: "" };
+  const companyTypes = companyTypesOf(state).filter(
+    (t) => t.active || v?.companyTypeIds?.includes(t.id),
+  );
 
   const save = async () => {
     if (!v || !valid) return;
@@ -137,11 +174,15 @@ export function ComplianceDialog({
         ...v,
         name: v.name.trim(),
         authority: v.authority.trim(),
+        hasExpiry: v.reference ? false : v.hasExpiry,
+        pushToExisting: v.pushToExisting ?? true,
       });
-      toast.success(v.id ? "Compliance updated" : "Compliance added", {
+      toast.success(v.id ? "Legal item updated" : "Legal item added", {
         description: pushed
           ? `Added to ${pushed} existing ${pushed === 1 ? "checklist" : "checklists"} as missing.`
-          : undefined,
+          : reach.n > 0 && v.pushToExisting === false
+            ? `Existing ${reach.what} were left as they are; new ones get it.`
+            : undefined,
       });
       onClose();
     } catch {
@@ -153,7 +194,7 @@ export function ComplianceDialog({
     <Dialog open={!!v} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[600px]">
         <DialogHeader>
-          <DialogTitle>{v?.id ? "Edit compliance" : "Add compliance"}</DialogTitle>
+          <DialogTitle>{v?.id ? "Edit legal item" : "Add legal item"}</DialogTitle>
           <DialogDescription>
             A permit, licence or filing the company or its sites must hold. Every matching site gets
             it on its checklist.
@@ -347,6 +388,38 @@ export function ComplianceDialog({
                     )}
                   </div>
                 )}
+                {v.scope === "company" && (
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <span className="text-[12px] font-medium">Which companies need it</span>
+                    <div className="flex flex-wrap gap-4">
+                      <label className="flex items-center gap-2 text-[12.5px]">
+                        <Checkbox
+                          checked={!v.companyTypeIds?.length}
+                          onCheckedChange={(c) => c && onChange({ ...v, companyTypeIds: [] })}
+                        />
+                        All companies
+                      </label>
+                      {companyTypes.map((t) => (
+                        <label key={t.id} className="flex items-center gap-2 text-[12.5px]">
+                          <Checkbox
+                            checked={!!v.companyTypeIds?.includes(t.id)}
+                            onCheckedChange={(c) => {
+                              const cur = v.companyTypeIds ?? [];
+                              onChange({
+                                ...v,
+                                companyTypeIds: c ? [...cur, t.id] : cur.filter((x) => x !== t.id),
+                              });
+                            }}
+                          />
+                          Only {t.label}
+                        </label>
+                      ))}
+                    </div>
+                    <p className="text-[11.5px] text-muted-foreground">
+                      Company types are set up in Setup → Company types.
+                    </p>
+                  </div>
+                )}
               </div>
             </Section>
 
@@ -377,12 +450,22 @@ export function ComplianceDialog({
                 </div>
               )}
               <Toggle
-                checked={v.hasExpiry}
-                onChange={(c) => onChange({ ...v, hasExpiry: c })}
-                label="Expires and must be renewed"
-                hint="Off for one-time papers like a Certificate of Incorporation."
+                checked={!!v.reference}
+                onChange={(c) =>
+                  onChange({ ...v, reference: c, hasExpiry: c ? false : v.hasExpiry })
+                }
+                label="Reference document (Relevant documents)"
+                hint="Kept on file, never expires — e.g. MoA / AoA, Certificate of Incorporation, PAN, GST certificate. Listed under Relevant documents."
               />
-              {v.hasExpiry && (
+              {!v.reference && (
+                <Toggle
+                  checked={v.hasExpiry}
+                  onChange={(c) => onChange({ ...v, hasExpiry: c })}
+                  label="Expires and must be renewed"
+                  hint="Off for one-time papers like a Certificate of Incorporation."
+                />
+              )}
+              {v.hasExpiry && !v.reference && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
                     <Label htmlFor="ci-val" className="text-[12px]">
@@ -428,10 +511,30 @@ export function ComplianceDialog({
                 checked={v.mandatory}
                 onChange={(c) => onChange({ ...v, mandatory: c })}
                 label="Mandatory"
-                hint="Counts toward the site's compliance score. Turn off for nice-to-haves (e.g. ISO 9001)."
+                hint="Counts toward the site's legal score. Turn off for nice-to-haves (e.g. ISO 9001)."
               />
             </Section>
           </div>
+        )}
+
+        {v && (v.active ?? true) && reach.n > 0 && (
+          <label className="flex items-start gap-2.5 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2.5 text-[12.5px]">
+            <Checkbox
+              className="mt-0.5"
+              checked={v.pushToExisting ?? true}
+              onCheckedChange={(c) => onChange({ ...v, pushToExisting: c === true })}
+            />
+            <span>
+              <span className="font-medium">
+                Also add it to the {reach.n} existing {reach.what} that match now
+              </span>
+              <span className="block text-[11.5px] text-muted-foreground">
+                Untick to give it only to {v.scope === "site" ? "sites" : "companies"} added from
+                now on. Either way, a site or company can still add or remove it on its own
+                checklist.
+              </span>
+            </span>
+          </label>
         )}
 
         <DialogFooter>
@@ -439,7 +542,7 @@ export function ComplianceDialog({
             Cancel
           </Button>
           <Button disabled={!valid} onClick={save}>
-            {v?.id ? "Save changes" : "Add compliance"}
+            {v?.id ? "Save changes" : "Add legal item"}
           </Button>
         </DialogFooter>
       </DialogContent>

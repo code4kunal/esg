@@ -16,7 +16,8 @@ import {
   type RegisterKey,
   type SiteEvent,
 } from "@/lib/esg-site-monitoring";
-import { EmptyState, PanelCard } from "../primitives";
+import { inPeriod } from "@/lib/esg-filter";
+import { EmptyState, PanelCard, useEsg } from "../primitives";
 import { LoadError } from "./LoadError";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -43,14 +44,18 @@ export function RegistersPanel({
   );
   const [adding, setAdding] = useState(false);
   const siteName = new Map(sites.map((s) => [s.id, s.name]));
+  const { timeframe } = useEsg();
 
   if (api.error) return <LoadError what="the registers" error={api.error} retry={api.reload} />;
 
   // All sites = every site inside the ESG filter.
   const events = site ? api.events : api.events.filter((e) => siteName.has(e.siteId));
+  // Open grievances / incidents stay listed whatever their date (they still
+  // need action); the registers show entries dated inside the filter period.
   const openTracked = events.filter((e) => e.status === "open");
-  const shown = reg === "open" ? openTracked : events.filter((e) => e.register === reg);
-  const count = (k: RegisterKey) => events.filter((e) => e.register === k).length;
+  const inWindow = events.filter((e) => inPeriod(timeframe, e.eventDate));
+  const shown = reg === "open" ? openTracked : inWindow.filter((e) => e.register === reg);
+  const count = (k: RegisterKey) => inWindow.filter((e) => e.register === k).length;
   const meta = reg === "open" ? null : registerMeta(reg);
 
   return (
@@ -95,8 +100,11 @@ export function RegistersPanel({
       )}
       {meta && !site && (
         <p className="text-[12px] text-muted-foreground">
-          Pick a site / depot above to add entries. Showing every site.
+          Pick a site / depot above to add entries. Showing every site · {timeframe.label}.
         </p>
+      )}
+      {meta && site && (
+        <p className="text-[12px] text-muted-foreground">Entries dated in {timeframe.label}.</p>
       )}
       {adding && meta && site && (
         <AddForm
@@ -116,7 +124,11 @@ export function RegistersPanel({
         <PanelCard>
           <EmptyState
             icon={ClipboardList}
-            title={reg === "open" ? "No open grievances or incidents" : "No entries yet"}
+            title={
+              reg === "open"
+                ? "No open grievances or incidents"
+                : `No entries in ${timeframe.label}`
+            }
           />
         </PanelCard>
       ) : (

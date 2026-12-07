@@ -8,6 +8,8 @@ import {
   branchLabel,
   complianceTypeLabel,
   groupChecklist,
+  isCustomItem,
+  outsideRules,
   personName,
   type ComplianceStatus,
   type ComplianceView,
@@ -218,9 +220,28 @@ export function ChecklistView({
                                 <span className="order-1 min-w-0 md:order-none">
                                   <span className="block truncate text-[13px] font-medium">
                                     {v.item.name}
-                                    {v.sc.applicability === "added_manually" && (
+                                    {isCustomItem(v.item) ? (
                                       <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                                        Added for this site
+                                        Custom · only here
+                                      </span>
+                                    ) : (
+                                      v.sc.applicability === "added_manually" && (
+                                        <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                          Added {v.sc.siteId ? "for this site" : "for this company"}
+                                        </span>
+                                      )
+                                    )}
+                                    {v.item.reference && (
+                                      <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                                        Reference · no expiry
+                                      </span>
+                                    )}
+                                    {outsideRules(v.sc, v.item, state) && (
+                                      <span
+                                        className="ml-2 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-foreground"
+                                        title="The Setup rules no longer give this item here (it was narrowed, or the type changed). Keep it, or open it and mark it not applicable."
+                                      >
+                                        Check: no longer in the rules
                                       </span>
                                     )}
                                   </span>

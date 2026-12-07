@@ -328,10 +328,12 @@ async def portal_sites(
                 "submittedAt": e["submitted_at"].isoformat()
                 if e and e["submitted_at"]
                 else None,
+                "submittedBy": e["submitted_by_ref"] if e else None,
                 "submittedByName": e["submitted_by_name"] if e else None,
                 "reviewedAt": e["reviewed_at"].isoformat()
                 if e and e["reviewed_at"]
                 else None,
+                "reviewedBy": e["reviewed_by_ref"] if e else None,
                 "reviewedByName": e["reviewed_by_name"] if e else None,
                 "approvedAt": e["approved_at"].isoformat()
                 if e and e["approved_at"]

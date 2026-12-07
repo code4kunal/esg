@@ -16,7 +16,10 @@ import { LoadError } from "./LoadError";
  */
 export function SeTrackerPanel({ site, sites }: { site: Site | null; sites: Site[] }) {
   // FY follows the ESG filter bar above.
-  const fy = useEsg().filter.fy;
+  // The SE plan is annual (April to March): with a custom range it shows the
+  // FY the range starts in.
+  const { timeframe } = useEsg();
+  const fy = timeframe.fy;
   const api = useSePlan(fy);
   const [activity, setActivity] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,6 +63,8 @@ export function SeTrackerPanel({ site, sites }: { site: Site | null; sites: Site
         <span className="text-[12px] text-muted-foreground">
           {fyLabel(fy)} · {done} of {planned} planned engagements completed
           {planned ? ` (${Math.round((100 * done) / planned)}%)` : ""}
+          {timeframe.custom &&
+            " · the SE plan is annual, so it shows the FY your custom range starts in"}
         </span>
         {site && (
           <div className="ml-auto flex gap-2">

@@ -12,8 +12,6 @@ import {
   MONTH_FIELDS,
   deriveLocal,
   fmtNum,
-  fyLabel,
-  fyOf,
   gridFactorFor,
   periodLabel,
   recentPeriods,
@@ -25,6 +23,7 @@ import {
   type DataBookMonth,
   type MonthFieldKey,
 } from "@/lib/esg-site-monitoring";
+import { inPeriod } from "@/lib/esg-filter";
 import { PanelCard, useEsg } from "../primitives";
 import { LoadError } from "./LoadError";
 import { ProjectDetails, Splits } from "./ProjectDetails";
@@ -122,7 +121,13 @@ function SiteBook({
                 <th className="px-2 py-2 text-right">Water L</th>
                 <th className="px-2 py-2 text-right">Diesel saved L</th>
                 <th className="px-2 py-2 text-right">CO₂ avoided t</th>
-                <th className="px-2 py-2 text-right">Net CO₂ t</th>
+                <th className="px-2 py-2 text-right">CO₂ emitted t (Scope 2)</th>
+                <th
+                  className="px-2 py-2 text-right"
+                  title="CO₂ emitted (Scope 2) − CO₂ avoided. Negative = the fleet avoids more than it emits."
+                >
+                  Net CO₂ emitted t
+                </th>
                 <th className="px-3 py-2">Status</th>
                 <th className="px-3 py-2" />
               </tr>
@@ -163,7 +168,12 @@ function SiteBook({
                     <td className="num px-2 py-1.5 text-right">
                       {fmtNum(m?.derived.co2AvoidedT, 2)}
                     </td>
-                    <td className="num px-2 py-1.5 text-right">{fmtNum(m?.derived.netCo2T, 2)}</td>
+                    <td className="num px-2 py-1.5 text-right">
+                      {fmtNum(m?.derived.co2EmittedT, 2)}
+                    </td>
+                    <td className="num px-2 py-1.5 text-right">
+                      {fmtNum(m?.derived.netCo2EmittedT, 2)}
+                    </td>
                     <td className="px-3 py-1.5">
                       {!m ? (
                         <span className="text-muted-foreground">Not entered</span>
@@ -214,11 +224,12 @@ function RollUp({
   onPickSite: (id: string) => void;
   profiles: ReturnType<typeof useProfiles>;
 }) {
-  // FY follows the ESG filter bar; only sites inside the filter count.
-  const fy = useEsg().filter.fy;
+  // The period (FY or custom range) follows the ESG filter bar; only sites
+  // inside the filter count.
+  const { timeframe } = useEsg();
   const inScope = new Set(sites.map((s) => s.id));
   const submitted = months.filter((m) => m.status === "submitted" && inScope.has(m.siteId));
-  const inFy = submitted.filter((m) => fyOf(m.period) === fy);
+  const inFy = submitted.filter((m) => inPeriod(timeframe, m.period));
   const lastMonth = recentPeriods(2)[1];
 
   const groups = useMemo(() => {
@@ -253,15 +264,15 @@ function RollUp({
     { key: "dieselSavedLitres", label: "Diesel saved L", dp: 0 },
     { key: "co2AvoidedT", label: "CO₂ avoided t", dp: 1 },
     { key: "treesEquivalent", label: "Trees", dp: 0 },
-    { key: "co2EmittedT", label: "CO₂ emitted t", dp: 1 },
-    { key: "netCo2T", label: "Net CO₂ t", dp: 1 },
+    { key: "co2EmittedT", label: "CO₂ emitted t (Scope 2)", dp: 1 },
+    { key: "netCo2EmittedT", label: "Net CO₂ emitted t", dp: 1 },
   ];
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 text-[12.5px]">
         <span className="text-muted-foreground">
-          {fyLabel(fy)} · submitted months only · pick a site to enter data.
+          {timeframe.label} · submitted months only · pick a site to enter data.
         </span>
         {missing > 0 && (
           <span className="ml-auto font-medium text-warning">

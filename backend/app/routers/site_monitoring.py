@@ -157,6 +157,8 @@ async def site_context(
 
 def derive(m: dict, f: dict[str, float], ctx: dict | None = None) -> dict:
     """The data book formulas (TMPL-ESG sheet TMBPL) + Scope-2 CO2.
+    Net CO2 emitted = CO2 emitted (Scope 2, grid electricity) − CO2 avoided
+    (diesel the EVs replaced); negative = the fleet avoids more than it emits.
     No metered energy but an assumed kWh per vehicle → vehicles × assumed
     (estimated, as the workbook does for the pre-metering months)."""
     ctx = ctx or {}
@@ -185,7 +187,9 @@ def derive(m: dict, f: dict[str, float], ctx: dict | None = None) -> dict:
         "pm10Kg": pm25 / f["pm25_share"] if pm25 is not None else None,
         "treesEquivalent": co2 * f["trees_per_tco2"] if co2 is not None else None,
         "co2EmittedT": emitted,
-        "netCo2T": co2 - emitted if co2 is not None and emitted is not None else None,
+        "netCo2EmittedT": (
+            emitted - co2 if co2 is not None and emitted is not None else None
+        ),
     }
 
 

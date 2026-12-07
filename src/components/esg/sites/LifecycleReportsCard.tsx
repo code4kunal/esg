@@ -40,7 +40,7 @@ export function LifecycleReportsCard({ site }: { site: Site }) {
         <div>
           <h3 className="text-[14px] font-semibold">E&amp;S lifecycle reports</h3>
           <p className="text-[11.5px] text-muted-foreground">
-            Uploaded in the Lifecycle steps — not part of the compliance checklist.
+            Uploaded in the Lifecycle steps — not part of the legal checklist.
             {data.riskCategory && (
               <>
                 {" "}

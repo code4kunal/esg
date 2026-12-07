@@ -54,11 +54,10 @@ async def _read(session: AsyncSession) -> dict:
 
 
 async def block_self_approval(session: AsyncSession) -> bool:
-    """Whether maker-checker is enforced (setting in Setup → Alerts & escalation)."""
-    value = (
-        await session.execute(text("SELECT value FROM esg_settings WHERE key = :k"), {"k": KEY})
-    ).scalar()
-    return bool(value and value.get("blockSelfApproval"))
+    """Maker-checker: whoever uploaded / submitted an item can never verify,
+    review or approve it themselves. Always enforced since 2026-12-07 (it was a
+    Setup switch, off in Phase 1); the stored setting is no longer read."""
+    return True
 
 
 async def two_step_review(session: AsyncSession) -> bool:

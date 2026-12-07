@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { ESG_DATA_SOURCE } from "@/lib/esg-api";
-import { getMonthly, type MonthlyReport } from "@/lib/esg-reports";
+import { getMonthly, type MonthlyReport, type MonthWindow } from "@/lib/esg-reports";
 import type { ComplianceView, Site, SiteCompliance } from "@/lib/esg-sites";
 
 /* --------------------------------- scope ---------------------------------- */
@@ -69,9 +69,15 @@ export function addHealth(into: HealthCounts, views: ComplianceView[]) {
 
 /* ------------------------------- month-wise ------------------------------- */
 
-/** FY month-wise figures for the scoped sites ([] siteIds = every active site). */
-export function useHomeMonthly(fy: number, siteIds: string[], skip: boolean, approvedOnly = false) {
+/** Month-wise figures (the FY or a custom range) for the scoped sites ([] siteIds = every active site). */
+export function useHomeMonthly(
+  window: MonthWindow,
+  siteIds: string[],
+  skip: boolean,
+  approvedOnly = false,
+) {
   const key = siteIds.join(",");
+  const { custom, fy, from, to, label } = window;
   const [data, setData] = useState<MonthlyReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +95,7 @@ export function useHomeMonthly(fy: number, siteIds: string[], skip: boolean, app
     }
     let live = true;
     setLoading(true);
-    getMonthly(fy, key ? key.split(",") : [], approvedOnly)
+    getMonthly({ custom, fy, from, to, label }, key ? key.split(",") : [], approvedOnly)
       .then((r) => {
         if (!live) return;
         setData(r);
@@ -104,7 +110,7 @@ export function useHomeMonthly(fy: number, siteIds: string[], skip: boolean, app
     return () => {
       live = false;
     };
-  }, [fy, key, skip, approvedOnly]);
+  }, [custom, fy, from, to, label, key, skip, approvedOnly]);
 
   return useMemo(() => ({ data, loading, error }), [data, loading, error]);
 }

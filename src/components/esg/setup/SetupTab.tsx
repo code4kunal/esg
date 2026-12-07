@@ -10,10 +10,12 @@ import { InvestorsPanel } from "./InvestorsPanel";
 import { InspectionChecklistPanel } from "./InspectionChecklistPanel";
 import { UsersAccessPanel } from "./UsersAccessPanel";
 import { TeamRolesPanel } from "./TeamRolesPanel";
-import { teamRolesOf } from "@/lib/esg-sites";
+import { CompanyTypesPanel } from "./CompanyTypesPanel";
+import { companyTypesOf, libraryItems, teamRolesOf } from "@/lib/esg-sites";
 
 type Step =
   | "types"
+  | "companyTypes"
   | "team"
   | "categories"
   | "compliances"
@@ -38,14 +40,21 @@ export function SetupTab() {
       key: "types",
       n: 1,
       title: "Site types",
-      summary: `${activeTypes} types · decides which compliances a site gets`,
+      summary: `${activeTypes} types · decides which legal items a site gets`,
       done: activeTypes > 0,
+    },
+    {
+      key: "companyTypes",
+      n: 0,
+      title: "Company types",
+      summary: `${companyTypesOf(state).filter((t) => t.active).length} types · which company documents a company gets`,
+      done: true, // seeded with Operating / SPV and Holding / Group
     },
     {
       key: "team",
       n: 0,
       title: "Team roles",
-      summary: `${teamRolesOf(state).length} roles · who owns each compliance at a site`,
+      summary: `${teamRolesOf(state).length} roles · who owns each legal item at a site`,
       done: true, // seeded with the standard roles
     },
     {
@@ -58,9 +67,9 @@ export function SetupTab() {
     {
       key: "compliances",
       n: 3,
-      title: "Compliance list",
-      summary: `${state.items.filter((i) => i.active).length} active compliances`,
-      done: state.items.some((i) => i.active),
+      title: "Legal list",
+      summary: `${libraryItems(state.items).filter((i) => i.active).length} active legal items`,
+      done: libraryItems(state.items).some((i) => i.active),
     },
     {
       key: "alerts",
@@ -170,6 +179,7 @@ export function SetupTab() {
 
       <div>
         {step === "types" && <SiteTypesPanel />}
+        {step === "companyTypes" && <CompanyTypesPanel />}
         {step === "team" && <TeamRolesPanel />}
         {step === "categories" && <CategoriesPanel />}
         {step === "compliances" && <ComplianceListPanel />}

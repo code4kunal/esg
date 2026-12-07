@@ -20,7 +20,7 @@ import {
   setSitesSampleClock,
   useLocalSitesWorkflow,
   type ComplianceView,
-  type ItemDraft,
+  type SaveItemInput,
   type Site,
   type SiteDraft,
   type SitesState,
@@ -174,7 +174,7 @@ export function useApiSitesWorkflow(enabled: boolean): SitesWorkflow {
               active: c.active ?? true,
             });
         }),
-      saveItem: (i: ItemDraft & { id?: string; active?: boolean }) =>
+      saveItem: (i: SaveItemInput) =>
         write(async () => {
           const existing = i.id ? stateRef.current.items.find((x) => x.id === i.id) : undefined;
           const body = {
@@ -193,15 +193,61 @@ export function useApiSitesWorkflow(enabled: boolean): SitesWorkflow {
             active: i.active ?? existing?.active ?? true,
             branch: i.branch ?? null,
             complianceType: i.complianceType ?? "permit",
+            companyTypeIds: i.scope === "company" ? (i.companyTypeIds ?? []) : [],
+            reference: !!i.reference,
+            pushToExisting: i.pushToExisting ?? true,
           };
           const r = i.id
             ? await esgApi.put<{ pushed: number }>(`/masters/compliance-items/${i.id}`, body)
             : await esgApi.post<{ pushed: number }>("/masters/compliance-items", body);
           return { pushed: r.pushed };
         }),
-      setItemActive: (id, active) =>
+      setItemActive: (id, active, pushToExisting = true) =>
         write(async () => {
-          await esgApi.patch(`/masters/compliance-items/${id}/active`, { active });
+          await esgApi.patch(`/masters/compliance-items/${id}/active`, {
+            active,
+            pushToExisting,
+          });
+        }),
+
+      saveCompanyType: (t) =>
+        write(async () => {
+          if (t.id)
+            await esgApi.patch(`/masters/company-types/${t.id}`, {
+              label: t.label,
+              ...(t.description !== undefined && { description: t.description }),
+              ...(t.active !== undefined && { active: t.active }),
+            });
+          else
+            await esgApi.post("/masters/company-types", {
+              label: t.label,
+              description: t.description ?? "",
+              active: t.active ?? true,
+            });
+        }),
+      setCompanyType: (entityId, typeId) =>
+        write(async () => {
+          await esgApi.put("/companies/type", { entityId, companyTypeId: typeId });
+        }),
+      addCompanyItem: (entityId, itemId) =>
+        write(async () => {
+          await esgApi.post("/company-compliances/manual", { entityId, itemId });
+        }),
+      addCustomItem: (holder, d) =>
+        write(async () => {
+          await esgApi.post("/custom-items", {
+            ...(holder.siteId ? { siteId: holder.siteId } : { entityId: holder.entityId }),
+            subcategoryId: d.subcategoryId,
+            name: d.name,
+            authority: d.authority ?? "",
+            hasExpiry: d.reference ? false : d.hasExpiry,
+            validityMonths: d.reference || !d.hasExpiry ? null : (d.validityMonths ?? null),
+            leadDays: d.leadDays ?? 90,
+            ownerRole: d.ownerRole,
+            docRequired: d.docRequired ?? true,
+            reference: d.reference,
+            complianceType: d.complianceType ?? "permit",
+          });
         }),
 
       onboardSite: (draft: SiteDraft, opts) =>
@@ -239,6 +285,10 @@ export function useApiSitesWorkflow(enabled: boolean): SitesWorkflow {
       setSiteStage: (siteId: string, stage: SiteStage) =>
         write(async () => {
           await esgApi.patch(`/sites/${siteId}/stage`, { stage });
+        }),
+      setSiteTeamMember: (siteId, role, person) =>
+        write(async () => {
+          await esgApi.patch(`/sites/${siteId}/team`, { role, member: person });
         }),
 
       markNotApplicable: (scId, reason) =>

@@ -18,6 +18,7 @@ import {
   allTeamRoles,
   teamRoleLabel,
   type ComplianceItem,
+  libraryItems,
 } from "@/lib/esg-sites";
 import { BranchChip } from "./CategoriesPanel";
 import { EmptyState, PanelCard, useEsg } from "../primitives";
@@ -48,7 +49,7 @@ export function ComplianceListPanel() {
 
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return state.items
+    return libraryItems(state.items)
       .filter((i) => showInactive || i.active)
       .filter((i) => heldBy === "all" || i.scope === heldBy)
       .filter(
@@ -85,7 +86,7 @@ export function ComplianceListPanel() {
     void sites
       .setItemActive(i.id, active)
       .then(() =>
-        toast(active ? "Compliance turned on" : "Compliance turned off", {
+        toast(active ? "Legal item turned on" : "Legal item turned off", {
           description: active
             ? undefined
             : "New sites won't get it. Existing checklists and documents are kept.",
@@ -99,7 +100,7 @@ export function ComplianceListPanel() {
     <PanelCard>
       <SectionHeader
         icon={ListChecks}
-        title="Compliance list"
+        title="Legal list"
         description="Every permit, licence and filing. When a site is added, it gets the ones that match its site type; company ones are tracked once per company."
         action={
           <Button
@@ -108,7 +109,7 @@ export function ComplianceListPanel() {
             title={noCategories ? "Add a category and sub-category first" : undefined}
             onClick={() => setEdit(blankCompliance(state))}
           >
-            <Plus className="mr-1 h-3.5 w-3.5" /> Add compliance
+            <Plus className="mr-1 h-3.5 w-3.5" /> Add legal item
           </Button>
         }
       />
@@ -125,7 +126,7 @@ export function ComplianceListPanel() {
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search name, issuer or sub-category"
             className="h-9 pl-8 text-[12.5px]"
-            aria-label="Search compliances"
+            aria-label="Search legal items"
           />
         </div>
         <Select value={categoryId} onValueChange={setCategoryId}>
@@ -160,12 +161,12 @@ export function ComplianceListPanel() {
 
       {rows.length === 0 ? (
         <EmptyState
-          title={state.items.length === 0 ? "No compliances yet" : "Nothing matches"}
+          title={libraryItems(state.items).length === 0 ? "No legal items yet" : "Nothing matches"}
           hint={
-            state.items.length === 0
+            libraryItems(state.items).length === 0
               ? noCategories
                 ? "Start with step 2: add a category and a sub-category."
-                : "Add your first compliance, e.g. Consent to Operate (CTO)."
+                : "Add your first legal item, e.g. Consent to Operate (CTO)."
               : "Try a different search or filter."
           }
         />
@@ -174,7 +175,7 @@ export function ComplianceListPanel() {
           <table className="w-full min-w-[900px] text-[12.5px]">
             <thead>
               <tr className="border-b border-border/60 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                <th className="px-5 py-2.5 font-semibold">Compliance</th>
+                <th className="px-5 py-2.5 font-semibold">Legal</th>
                 <th className="px-3 py-2.5 font-semibold">Category</th>
                 <th className="px-3 py-2.5 font-semibold">Applies to</th>
                 <th className="px-3 py-2.5 font-semibold">Needed from</th>
@@ -302,8 +303,8 @@ export function ComplianceListPanel() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-5 py-3 text-[11.5px] text-muted-foreground">
         <span>
-          {rows.length} of {state.items.length} shown · Draft list — confirm with the compliance
-          team's register.
+          {rows.length} of {libraryItems(state.items).length} shown · Draft list — confirm with the
+          legal team's register.
         </span>
         {sites.source === "local" && (
           <Button

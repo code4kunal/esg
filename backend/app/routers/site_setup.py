@@ -30,6 +30,11 @@ from app.routers.alert_settings import block_self_approval
 from app.schemas.site_setup import (
     CategoryIn,
     CategoryPatch,
+    CompanyManualItemIn,
+    CompanyProfilePatch,
+    CompanyTypeIn,
+    CompanyTypePatch,
+    CustomItemIn,
     ItemActivePatch,
     ItemIn,
     ManualItemIn,
@@ -38,6 +43,7 @@ from app.schemas.site_setup import (
     OwnerPatch,
     ReasonIn,
     SiteStagePatch,
+    SiteTeamPatch,
     SiteTypeIn,
     SiteTypePatch,
     SubcategoryIn,
@@ -109,6 +115,49 @@ def _team_role_json(r) -> dict:
     }
 
 
+def _company_type_json(r) -> dict:
+    return {
+        "id": str(r["id"]),
+        "key": r["key"],
+        "label": r["label"],
+        "description": r["description"],
+        "sort": r["sort"],
+        "active": r["active"],
+    }
+
+
+def _company_audit_id(entity_ref: str) -> uuid.UUID:
+    # audit_trail.record_id is a uuid; companies are SiteOps refs (text)
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"esg-company:{entity_ref}")
+
+
+async def _company_owner(session, entity_ref: str, owner_role: str):
+    """Owner of a new company row: the item's role holder in the earliest-added
+    active site under that company, else that site's ESG owner (the same rule
+    as _PUSH_COMPANY_ITEMS). None = the company has no active ESG site."""
+    return await _row(
+        session,
+        "SELECT COALESCE(t.person_ref, e.person_ref) AS ref, "
+        "       COALESCE(t.person_name, e.person_name) AS name "
+        "FROM esg_sites s "
+        "LEFT JOIN esg_site_team t ON t.site_id = s.id AND t.team_role = :role "
+        "JOIN esg_site_team e ON e.site_id = s.id AND e.team_role = 'esg' "
+        "WHERE s.active AND (s.entity_ref = :h OR s.organisation_ref = :h) "
+        "ORDER BY s.created_at LIMIT 1",
+        {"h": entity_ref, "role": owner_role},
+    )
+
+
+def _require_all_sites(principal: Principal, permission: str = "site.edit") -> None:
+    """Company rows are shared by every site of the company: only someone whose
+    access covers all sites may change them."""
+    if principal.sites_for(permission) is not None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "company documents need ESG access to all sites",
+        )
+
+
 def _team_role_audit_id(key: str) -> uuid.UUID:
     # audit_trail.record_id is a uuid; team roles are keyed by text
     return uuid.uuid5(uuid.NAMESPACE_URL, f"esg-team-role:{key}")
@@ -164,15 +213,32 @@ JOIN esg_sites s ON (s.site_type_id = m.site_type_id
 LEFT JOIN esg_site_team t ON t.site_id = s.id AND t.team_role = i.owner_role
 JOIN esg_site_team e ON e.site_id = s.id AND e.team_role = 'esg'
 WHERE i.id = :item_id AND i.active AND i.scope = 'site'
+  AND i.custom_site_id IS NULL AND i.custom_entity_ref IS NULL
 ON CONFLICT (site_id, item_id) WHERE site_id IS NOT NULL DO NOTHING
 RETURNING id
 """
+
+# A company holder's type (0026): its profile row, else the default —
+# 'group' for a SiteOps organisation ('org:…'), 'operating' for a company.
+_HOLDER_TYPE = """COALESCE(
+  (SELECT p.company_type_id FROM esg_company_profiles p WHERE p.entity_ref = {ref}),
+  (SELECT ct.id FROM esg_company_types ct
+   WHERE ct.key = CASE WHEN left({ref}, 4) = 'org:' THEN 'group' ELSE 'operating' END))"""
+
+# Does company item {item} apply to holder {ref}? No company-type mapping = all.
+_COMPANY_ITEM_APPLIES = (
+    "(NOT EXISTS (SELECT 1 FROM compliance_item_company_types m WHERE m.item_id = {item})"
+    " OR EXISTS (SELECT 1 FROM compliance_item_company_types m"
+    " WHERE m.item_id = {item} AND m.company_type_id = " + _HOLDER_TYPE + "))"
+)
 
 # Company items are held once per legal company: every SiteOps company that has
 # an active ESG site, AND the SiteOps organisation above them (the parent
 # company, e.g. Transvolt Mobility — the "Group" holder; it has no sites of its
 # own). The owner comes from the earliest-added site team under that holder.
-_PUSH_COMPANY_ITEMS = """
+# Only items whose company types include the holder's type (or have none).
+_PUSH_COMPANY_ITEMS = (
+    """
 INSERT INTO site_compliances (item_id, site_id, entity_ref, applicability, owner_ref, owner_name)
 SELECT i.id, NULL, x.holder_ref, 'applicable', x.owner_ref, x.owner_name
 FROM compliance_items i
@@ -192,10 +258,15 @@ CROSS JOIN LATERAL (
   ORDER BY h.holder_ref, h.created_at
 ) x
 WHERE i.active AND i.scope = 'company'
+  AND i.custom_site_id IS NULL AND i.custom_entity_ref IS NULL
   AND (CAST(:item_id AS uuid) IS NULL OR i.id = :item_id)
+  AND """
+    + _COMPANY_ITEM_APPLIES.format(item="i.id", ref="x.holder_ref")
+    + """
 ON CONFLICT (entity_ref, item_id) WHERE site_id IS NULL DO NOTHING
 RETURNING id
 """
+)
 
 
 async def _push_item(session, item_id: uuid.UUID, scope: str) -> int:
@@ -233,11 +304,32 @@ async def get_state(session: Db, principal: Can_site_view):
     items = await _rows(
         session,
         "SELECT i.*, COALESCE(array_agg(m.site_type_id) FILTER (WHERE m.site_type_id IS NOT NULL), "
-        "'{}') AS site_type_ids "
+        "'{}') AS site_type_ids, "
+        "COALESCE((SELECT array_agg(c.company_type_id) FROM compliance_item_company_types c "
+        "  WHERE c.item_id = i.id), '{}') AS company_type_ids "
         "FROM compliance_items i LEFT JOIN compliance_item_site_types m ON m.item_id = i.id "
         "GROUP BY i.id ORDER BY i.name",
     )
+    company_types = await _rows(
+        session, "SELECT * FROM esg_company_types ORDER BY sort, label"
+    )
     allowed = principal.site_filter()
+    # Custom items of sites (or companies) this person cannot see stay hidden.
+    allowed_set = None if allowed is None else {str(x) for x in allowed}
+    items = [
+        r
+        for r in items
+        if allowed_set is None
+        or (r["custom_site_id"] is None and r["custom_entity_ref"] is None)
+        or (r["custom_site_id"] is not None and str(r["custom_site_id"]) in allowed_set)
+    ]
+    profiles = (
+        await _rows(
+            session, "SELECT entity_ref, company_type_id FROM esg_company_profiles"
+        )
+        if allowed is None
+        else []
+    )
     in_scope = (
         "(CAST(:allowed AS uuid[]) IS NULL OR {col} = ANY(CAST(:allowed AS uuid[])))"
     )
@@ -274,6 +366,10 @@ async def get_state(session: Db, principal: Can_site_view):
     team_roles = await _team_roles(session)
     return {
         "teamRoles": [_team_role_json(r) for r in team_roles],
+        "companyTypes": [_company_type_json(r) for r in company_types],
+        "companyProfiles": {
+            p["entity_ref"]: str(p["company_type_id"]) for p in profiles
+        },
         "siteTypes": [
             {
                 "id": str(r["id"]),
@@ -323,6 +419,12 @@ async def get_state(session: Db, principal: Can_site_view):
                 "active": r["active"],
                 "branch": r["branch"],
                 "complianceType": r["compliance_type"],
+                "companyTypeIds": [str(x) for x in r["company_type_ids"]],
+                "reference": r["is_reference"],
+                "customSiteId": str(r["custom_site_id"])
+                if r["custom_site_id"]
+                else None,
+                "customEntityId": r["custom_entity_ref"],
             }
             for r in items
         ],
@@ -643,6 +745,30 @@ _ITEM_COLUMNS = (
 )
 
 
+def _item_data(body: ItemIn) -> dict:
+    return {
+        **body.model_dump(include=set(_ITEM_COLUMNS)),
+        "is_reference": body.reference,
+    }
+
+
+async def _save_company_types(
+    session, item_id: uuid.UUID, company_type_ids: list[uuid.UUID]
+):
+    await session.execute(
+        text("DELETE FROM compliance_item_company_types WHERE item_id = :id"),
+        {"id": item_id},
+    )
+    for type_id in dict.fromkeys(company_type_ids):
+        await session.execute(
+            text(
+                "INSERT INTO compliance_item_company_types (item_id, company_type_id) "
+                "VALUES (:item_id, :type_id)"
+            ),
+            {"item_id": item_id, "type_id": type_id},
+        )
+
+
 async def _save_mapping(session, item_id: uuid.UUID, site_type_ids: list[uuid.UUID]):
     await session.execute(
         text("DELETE FROM compliance_item_site_types WHERE item_id = :id"),
@@ -674,6 +800,14 @@ async def _check_item_refs(session, body: ItemIn) -> None:
         )
         if len(found) != len(set(body.site_type_ids)):
             raise _not_found("site type")
+    if body.company_type_ids:
+        found = await _rows(
+            session,
+            "SELECT id FROM esg_company_types WHERE id = ANY(:ids)",
+            {"ids": list(body.company_type_ids)},
+        )
+        if len(found) != len(set(body.company_type_ids)):
+            raise _not_found("company type")
 
 
 @router.post("/masters/compliance-items", status_code=status.HTTP_201_CREATED)
@@ -681,16 +815,19 @@ async def create_item(body: ItemIn, session: Db, principal: Can_master_complianc
     """Creates the item and pushes it to every existing site/company it applies to.
     Response `pushed` = how many checklist rows were added."""
     await _check_item_refs(session, body)
-    data = body.model_dump(include=set(_ITEM_COLUMNS))
+    data = _item_data(body)
     row = await _row(
         session,
-        f"INSERT INTO compliance_items ({', '.join(_ITEM_COLUMNS)}) "
-        f"VALUES ({', '.join(':' + c for c in _ITEM_COLUMNS)}) RETURNING id",
+        f"INSERT INTO compliance_items ({', '.join(data)}) "
+        f"VALUES ({', '.join(':' + c for c in data)}) RETURNING id",
         data,
     )
     item_id = row["id"]
     await _save_mapping(session, item_id, body.site_type_ids)
-    pushed = await _push_item(session, item_id, body.scope)
+    await _save_company_types(session, item_id, body.company_type_ids)
+    pushed = (
+        await _push_item(session, item_id, body.scope) if body.push_to_existing else 0
+    )
     await _audit(session, principal, "compliance_items", item_id, "create")
     await session.commit()
     return {"id": str(item_id), "pushed": pushed}
@@ -704,20 +841,19 @@ async def update_item(
     principal: Can_master_compliance_edit,
 ):
     """Full update. Rows already on sites stay when an item is unmapped or
-    deactivated (documents are evidence); newly qualifying holders get the item."""
+    deactivated (documents are evidence); newly qualifying holders get the item
+    unless pushToExisting is false."""
     if not await _row(
         session, "SELECT 1 FROM compliance_items WHERE id = :id", {"id": item_id}
     ):
         raise _not_found("compliance item")
     await _check_item_refs(session, body)
-    await _apply_patch(
-        session,
-        "compliance_items",
-        item_id,
-        body.model_dump(include=set(_ITEM_COLUMNS)),
-    )
+    await _apply_patch(session, "compliance_items", item_id, _item_data(body))
     await _save_mapping(session, item_id, body.site_type_ids)
-    pushed = await _push_item(session, item_id, body.scope)
+    await _save_company_types(session, item_id, body.company_type_ids)
+    pushed = (
+        await _push_item(session, item_id, body.scope) if body.push_to_existing else 0
+    )
     await _audit(session, principal, "compliance_items", item_id, "update")
     await session.commit()
     return {"id": str(item_id), "pushed": pushed}
@@ -736,7 +872,11 @@ async def set_item_active(
     if item is None:
         raise _not_found("compliance item")
     await _apply_patch(session, "compliance_items", item_id, {"active": body.active})
-    pushed = await _push_item(session, item_id, item["scope"]) if body.active else 0
+    pushed = (
+        await _push_item(session, item_id, item["scope"])
+        if body.active and body.push_to_existing
+        else 0
+    )
     await _audit(
         session,
         principal,
@@ -931,6 +1071,408 @@ async def set_site_stage(
     )
     await session.commit()
     return {"id": str(site_id)}
+
+
+@router.patch("/sites/{site_id}/team")
+async def set_site_team_member(
+    site_id: uuid.UUID, body: SiteTeamPatch, session: Db, principal: Can_site_edit
+):
+    """Change who holds one role in the site team (after onboarding).
+
+    The site's checklist rows that the previous person held through this role
+    move to the new person: rows of items owned by this role and, for the ESG
+    owner, rows that fell back to the ESG owner because their role is empty.
+    A role filled for the first time takes its rows back from the ESG owner;
+    a role emptied hands them to the ESG owner. Rows whose owner was changed
+    by hand to someone else are left alone.
+    """
+    if not await _row(
+        session, "SELECT 1 FROM esg_sites WHERE id = :id", {"id": site_id}
+    ):
+        raise _not_found("site")
+    role = await _row(
+        session, "SELECT * FROM esg_team_roles WHERE key = :k", {"k": body.role}
+    )
+    if role is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, f"unknown team role '{body.role}'"
+        )
+    old = await _row(
+        session,
+        "SELECT person_ref, person_name FROM esg_site_team "
+        "WHERE site_id = :s AND team_role = :r",
+        {"s": site_id, "r": body.role},
+    )
+    if body.member is None:
+        if body.role == "esg" or (role["active"] and role["required"]):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                f"{role['label']} is required and cannot be left empty",
+            )
+        if old is None:
+            return {"id": str(site_id), "reassigned": 0}
+    else:
+        if not role["active"]:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                f"team role '{role['label']}' is switched off",
+            )
+        if old and old["person_ref"] == body.member.id:
+            # Same person: only refresh the name snapshot.
+            await session.execute(
+                text(
+                    "UPDATE esg_site_team SET person_name = :n "
+                    "WHERE site_id = :s AND team_role = :r"
+                ),
+                {"n": body.member.name, "s": site_id, "r": body.role},
+            )
+            await session.commit()
+            return {"id": str(site_id), "reassigned": 0}
+
+    # Rows this role's holder owns today, worked out BEFORE the team changes.
+    affected = []
+    if old is None:
+        # Role filled for the first time: its items had fallen back to the
+        # ESG owner; they move to the new person.
+        affected = await _rows(
+            session,
+            "SELECT sc.id FROM site_compliances sc "
+            "JOIN compliance_items i ON i.id = sc.item_id "
+            "JOIN esg_site_team e ON e.site_id = sc.site_id AND e.team_role = 'esg' "
+            "WHERE sc.site_id = :s AND i.owner_role = :r AND sc.owner_ref = e.person_ref",
+            {"s": site_id, "r": body.role},
+        )
+    else:
+        affected = await _rows(
+            session,
+            "SELECT sc.id FROM site_compliances sc "
+            "JOIN compliance_items i ON i.id = sc.item_id "
+            "LEFT JOIN esg_site_team t ON t.site_id = sc.site_id AND t.team_role = i.owner_role "
+            "WHERE sc.site_id = :s AND sc.owner_ref = :old "
+            "  AND (i.owner_role = :r OR (:r = 'esg' AND t.person_ref IS NULL))",
+            {"s": site_id, "old": old["person_ref"], "r": body.role},
+        )
+
+    if body.member is None:
+        await session.execute(
+            text("DELETE FROM esg_site_team WHERE site_id = :s AND team_role = :r"),
+            {"s": site_id, "r": body.role},
+        )
+    else:
+        await session.execute(
+            text(
+                "INSERT INTO esg_site_team (site_id, team_role, person_ref, person_name) "
+                "VALUES (:s, :r, :ref, :name) "
+                "ON CONFLICT (site_id, team_role) DO UPDATE "
+                "SET person_ref = EXCLUDED.person_ref, person_name = EXCLUDED.person_name"
+            ),
+            {
+                "s": site_id,
+                "r": body.role,
+                "ref": body.member.id,
+                "name": body.member.name,
+            },
+        )
+
+    # Re-derive the owner of those rows from the new team (same rule as onboarding).
+    if affected:
+        await session.execute(
+            text(
+                "UPDATE site_compliances sc "
+                "SET owner_ref = COALESCE(t.person_ref, e.person_ref), "
+                "    owner_name = COALESCE(t.person_name, e.person_name), "
+                "    updated_at = now() "
+                "FROM compliance_items i "
+                "JOIN esg_site_team e ON e.site_id = :s AND e.team_role = 'esg' "
+                "LEFT JOIN esg_site_team t ON t.site_id = :s AND t.team_role = i.owner_role "
+                "WHERE i.id = sc.item_id AND sc.id = ANY(:ids)"
+            ),
+            {"s": site_id, "ids": [r["id"] for r in affected]},
+        )
+
+    await _audit(
+        session,
+        principal,
+        "esg_sites",
+        site_id,
+        "team_change",
+        previous_status=f"{body.role}: {old['person_name'] or old['person_ref']}"
+        if old
+        else None,
+        new_status=(
+            f"{body.role}: {body.member.name or body.member.id}"
+            if body.member
+            else None
+        ),
+    )
+    await session.commit()
+    return {"id": str(site_id), "reassigned": len(affected)}
+
+
+# ------------------------------ company types ------------------------------
+
+
+@router.post("/masters/company-types", status_code=status.HTTP_201_CREATED)
+async def create_company_type(
+    body: CompanyTypeIn, session: Db, principal: Can_master_sitetype_edit
+):
+    """Setup -> Company types: e.g. Operating company / SPV, Holding / Group, JV."""
+    label = " ".join(body.label.split())
+    key = re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")[:40]
+    if not key or not key[0].isalpha():
+        key = f"type_{key}"[:40]
+    if await _row(
+        session,
+        "SELECT 1 FROM esg_company_types WHERE key = :k OR lower(btrim(label)) = lower(:l)",
+        {"k": key, "l": label},
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "a company type with this name exists"
+        )
+    sort = (
+        await _row(
+            session, "SELECT COALESCE(max(sort), 0) + 10 AS n FROM esg_company_types"
+        )
+    )["n"]
+    row = await _row(
+        session,
+        "INSERT INTO esg_company_types (key, label, description, sort, active) "
+        "VALUES (:k, :l, :d, :s, :a) RETURNING *",
+        {"k": key, "l": label, "d": body.description, "s": sort, "a": body.active},
+    )
+    await _audit(session, principal, "esg_company_types", row["id"], "create")
+    await session.commit()
+    return _company_type_json(row)
+
+
+@router.patch("/masters/company-types/{type_id}")
+async def update_company_type(
+    type_id: uuid.UUID,
+    body: CompanyTypePatch,
+    session: Db,
+    principal: Can_master_sitetype_edit,
+):
+    row = await _row(
+        session, "SELECT * FROM esg_company_types WHERE id = :id", {"id": type_id}
+    )
+    if row is None:
+        raise _not_found("company type")
+    fields = body.model_dump(exclude_unset=True)
+    if "label" in fields:
+        fields["label"] = " ".join(fields["label"].split())
+        if await _row(
+            session,
+            "SELECT 1 FROM esg_company_types "
+            "WHERE id <> :id AND lower(btrim(label)) = lower(:l)",
+            {"id": type_id, "l": fields["label"]},
+        ):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "a company type with this name exists"
+            )
+    if fields.get("active") is False and row["key"] in ("operating", "group"):
+        # the defaults every company without a profile falls back to
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"'{row['label']}' is a default company type and cannot be switched off",
+        )
+    await _apply_patch(session, "esg_company_types", type_id, fields)
+    await _audit(session, principal, "esg_company_types", type_id, "update")
+    await session.commit()
+    row = await _row(
+        session, "SELECT * FROM esg_company_types WHERE id = :id", {"id": type_id}
+    )
+    return _company_type_json(row)
+
+
+@router.put("/companies/type")
+async def set_company_type(
+    body: CompanyProfilePatch, session: Db, principal: Can_site_edit
+):
+    """Set a company's type. Company items mapped to the new type are added to
+    it now; rows it already has stay (documents are evidence) — the screen
+    flags the ones the type no longer covers for review."""
+    _require_all_sites(principal)
+    company_type = await _row(
+        session,
+        "SELECT id, label, active FROM esg_company_types WHERE id = :id",
+        {"id": body.company_type_id},
+    )
+    if company_type is None:
+        raise _not_found("company type")
+    if not company_type["active"]:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"company type '{company_type['label']}' is switched off",
+        )
+    if not await _row(
+        session,
+        "SELECT 1 FROM esg_sites WHERE active AND (entity_ref = :h OR organisation_ref = :h)",
+        {"h": body.entity_id},
+    ):
+        raise _not_found("company in ESG")
+    old = await _row(
+        session,
+        "SELECT company_type_id FROM esg_company_profiles WHERE entity_ref = :h",
+        {"h": body.entity_id},
+    )
+    await session.execute(
+        text(
+            "INSERT INTO esg_company_profiles (entity_ref, company_type_id) "
+            "VALUES (:h, :t) ON CONFLICT (entity_ref) DO UPDATE "
+            "SET company_type_id = EXCLUDED.company_type_id, updated_at = now()"
+        ),
+        {"h": body.entity_id, "t": body.company_type_id},
+    )
+    pushed = await _rows(
+        session, _PUSH_COMPANY_ITEMS, {"item_id": None, "entity_ref": body.entity_id}
+    )
+    await _audit(
+        session,
+        principal,
+        "esg_company_profiles",
+        _company_audit_id(body.entity_id),
+        "type_change",
+        previous_status=str(old["company_type_id"]) if old else None,
+        new_status=str(body.company_type_id),
+    )
+    await session.commit()
+    return {"entityId": body.entity_id, "pushed": len(pushed)}
+
+
+@router.post("/company-compliances/manual", status_code=status.HTTP_201_CREATED)
+async def add_company_manual_item(
+    body: CompanyManualItemIn, session: Db, principal: Can_site_edit
+):
+    """Add a company-level library item to one company, outside its rules."""
+    _require_all_sites(principal)
+    item = await _row(
+        session,
+        "SELECT id, owner_role FROM compliance_items WHERE id = :id AND active "
+        "AND scope = 'company' AND custom_site_id IS NULL AND custom_entity_ref IS NULL",
+        {"id": body.item_id},
+    )
+    if item is None:
+        raise _not_found("company compliance item")
+    owner = await _company_owner(session, body.entity_id, item["owner_role"])
+    if owner is None:
+        raise _not_found("company in ESG")
+    row = await _row(
+        session,
+        "INSERT INTO site_compliances "
+        "(item_id, site_id, entity_ref, applicability, owner_ref, owner_name) "
+        "VALUES (:item_id, NULL, :h, 'added_manually', :ref, :name) "
+        "ON CONFLICT (entity_ref, item_id) WHERE site_id IS NULL DO NOTHING RETURNING id",
+        {
+            "item_id": body.item_id,
+            "h": body.entity_id,
+            "ref": owner["ref"],
+            "name": owner["name"],
+        },
+    )
+    if row is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "item is already on this company")
+    await _audit(session, principal, "site_compliances", row["id"], "add_manual")
+    await session.commit()
+    return {"id": str(row["id"])}
+
+
+@router.post("/custom-items", status_code=status.HTTP_201_CREATED)
+async def add_custom_item(body: CustomItemIn, session: Db, principal: Can_site_edit):
+    """A one-off document for one site or one company: an item that is not in
+    the Setup library (no other holder gets it) plus its checklist row."""
+    await _check_owner_role(session, body.owner_role)
+    if not await _row(
+        session,
+        "SELECT 1 FROM compliance_subcategories WHERE id = :id",
+        {"id": body.subcategory_id},
+    ):
+        raise _not_found("sub-category")
+
+    if body.site_id is not None:
+        site = await _row(
+            session,
+            "SELECT id, entity_ref FROM esg_sites WHERE id = :id",
+            {"id": body.site_id},
+        )
+        if site is None:
+            raise _not_found("site")
+        if not principal.can_site("site.edit", body.site_id):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, "no edit access to this site"
+            )
+        owner = await _row(
+            session,
+            "SELECT COALESCE(t.person_ref, e.person_ref) AS ref, "
+            "       COALESCE(t.person_name, e.person_name) AS name "
+            "FROM esg_site_team e "
+            "LEFT JOIN esg_site_team t ON t.site_id = e.site_id AND t.team_role = :role "
+            "WHERE e.site_id = :s AND e.team_role = 'esg'",
+            {"s": body.site_id, "role": body.owner_role},
+        )
+        holder_entity = site["entity_ref"]
+        scope = "site"
+    else:
+        _require_all_sites(principal)
+        owner = await _company_owner(session, body.entity_id, body.owner_role)
+        if owner is None:
+            raise _not_found("company in ESG")
+        holder_entity = body.entity_id
+        scope = "company"
+
+    name = " ".join(body.name.split())
+    clash = await _row(
+        session,
+        "SELECT 1 FROM compliance_items WHERE lower(btrim(name)) = lower(:n) AND ("
+        " (CAST(:s AS uuid) IS NOT NULL AND custom_site_id = CAST(:s AS uuid))"
+        " OR (CAST(:h AS text) IS NOT NULL AND custom_entity_ref = CAST(:h AS text)))",
+        {"n": name, "s": body.site_id, "h": body.entity_id},
+    )
+    if clash:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "a custom document with this name already exists here",
+        )
+    item = await _row(
+        session,
+        "INSERT INTO compliance_items (subcategory_id, name, authority, scope, "
+        " required_from, has_expiry, validity_months, lead_days, owner_role, doc_required, "
+        " mandatory, active, compliance_type, is_reference, custom_site_id, custom_entity_ref) "
+        "VALUES (:sub, :name, :authority, :scope, 'onboarding', :has_expiry, :validity, "
+        " :lead, :owner_role, :doc_required, true, true, :ctype, :ref_doc, :site, :entity) "
+        "RETURNING id",
+        {
+            "sub": body.subcategory_id,
+            "name": name,
+            "authority": body.authority,
+            "scope": scope,
+            "has_expiry": body.has_expiry,
+            "validity": body.validity_months,
+            "lead": body.lead_days,
+            "owner_role": body.owner_role,
+            "doc_required": body.doc_required,
+            "ctype": body.compliance_type,
+            "ref_doc": body.reference,
+            "site": body.site_id,
+            "entity": body.entity_id,
+        },
+    )
+    row = await _row(
+        session,
+        "INSERT INTO site_compliances "
+        "(item_id, site_id, entity_ref, applicability, owner_ref, owner_name) "
+        "VALUES (:item, :site, :entity, 'added_manually', :ref, :name) RETURNING id",
+        {
+            "item": item["id"],
+            "site": body.site_id,
+            "entity": holder_entity,
+            "ref": owner["ref"] if owner else "",
+            "name": owner["name"] if owner else "",
+        },
+    )
+    await _audit(session, principal, "compliance_items", item["id"], "create_custom")
+    await _audit(session, principal, "site_compliances", row["id"], "add_manual")
+    await session.commit()
+    return {"id": str(row["id"]), "itemId": str(item["id"])}
 
 
 @router.post("/sites/{site_id}/manual-items", status_code=status.HTTP_201_CREATED)

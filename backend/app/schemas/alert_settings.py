@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.schemas.site_setup import CamelModel
 
@@ -31,10 +31,15 @@ class AlertSettings(CamelModel):
     monthly_due_day: int = Field(default=10, ge=1, le=28)
     # Remind this many days before the monthly due date.
     monthly_reminder_days: int = Field(default=5, ge=0, le=27)
-    # Phase 4 maker-checker. Off in Phase 1 (one Admin does everything): a
-    # self-approval is allowed and shown as "self-approved". On: whoever
-    # uploaded / submitted cannot verify / approve the same item.
-    block_self_approval: bool = False
+    # Maker-checker is always enforced since 2026-12-07 (see
+    # routers.alert_settings.block_self_approval). Kept, always true, so
+    # settings saved earlier and older clients still validate.
+    block_self_approval: bool = True
+
+    @field_validator("block_self_approval", mode="after")
+    @classmethod
+    def _always_block(cls, _v: bool) -> bool:
+        return True
     # BRD two-step review (Reviewer → Approver) for monthly data. Off: one
     # step (submitted → approved), as agreed for Phase 1 on 2026-11-25.
     two_step_review: bool = False

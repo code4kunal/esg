@@ -215,3 +215,38 @@ async def test_monthly_view_and_excel(async_client, db_conn):
     # row 7 = km (row 6 is the "Operations" heading): C7 = April, O7 = total
     assert re.search(r'<c r="C7" s="2"><v>600000(\.0)?</v>', sheet)
     assert re.search(r'<c r="O7" s="5"><v>1000000(\.0)?</v>', sheet)
+
+
+@pytest.mark.asyncio
+async def test_monthly_custom_range(async_client, db_conn):
+    h = await _admin(async_client, db_conn)
+    site = await _site(async_client, h)
+    await _data(async_client, h, site)
+
+    # May .. June only: April's km drops out of the total
+    resp = await async_client.get(
+        f"{API}/reports/monthly?from={FY}-05&to={FY}-06&siteId={site}", headers=h
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["custom"] is True and body["label"] == f"May {FY} to Jun {FY}"
+    assert [m["month"] for m in body["months"]] == [f"{FY}-05", f"{FY}-06"]
+    assert body["total"]["km"] == 400000
+
+    resp = await async_client.post(
+        f"{API}/reports/monthly/excel",
+        headers=h,
+        json={"from": f"{FY}-05", "to": f"{FY}-06", "siteIds": [site]},
+    )
+    assert resp.status_code == 200, resp.text
+    assert f"Monthwise_May_{FY}_to_Jun_{FY}" in resp.headers["content-disposition"]
+
+    bad = [
+        f"from={FY}-06&to={FY}-05",  # reversed
+        f"from={FY}-05",  # to missing
+        f"from={FY}-13&to={FY + 1}-01",  # not a month
+        f"from={FY}-01&to={FY + 3}-01",  # more than 36 months
+    ]
+    for q in bad:
+        resp = await async_client.get(f"{API}/reports/monthly?{q}&siteId={site}", headers=h)
+        assert resp.status_code == 422, q

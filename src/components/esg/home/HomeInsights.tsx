@@ -1,8 +1,8 @@
 import { useMemo, type ReactNode } from "react";
+import { monthLabel, type FilterPeriod } from "@/lib/esg-filter";
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
 import { CalendarClock, HeartPulse, Leaf, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fyLabel } from "@/lib/esg-reports";
 import { AXIS_TICK, GRID, fmtIn, fmtTick } from "@/lib/esg-home";
 import { useDataBook, useEvents, useInspections, useProfiles } from "@/lib/esg-site-monitoring";
 import type { ComplianceView, Site } from "@/lib/esg-sites";
@@ -17,13 +17,12 @@ import { usePortalHistory } from "../monitoring/overview/OverviewPanel";
 import { PanelCard } from "../primitives";
 import { CardHead, ChartCard, Tip } from "./chart-kit";
 
-const MONTHS = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"];
-
-/** The FY's twelve periods, "YYYY-MM", April first. */
-function fyPeriods(fy: number) {
-  return MONTHS.map((label, i) => {
-    const y = i < 9 ? fy : fy + 1;
-    return { label, period: `${y}-${String(((i + 3) % 12) + 1).padStart(2, "0")}` };
+/** The period's months, "YYYY-MM", with a chart label ("Apr", or "Apr 26"
+ *  when a custom range could repeat a month name). */
+function periodMonths(p: FilterPeriod) {
+  return p.months.map((period) => {
+    const [name, year] = monthLabel(period).split(" ");
+    return { label: p.custom ? `${name} ${year.slice(2)}` : name, period };
   });
 }
 
@@ -85,13 +84,24 @@ const seg = { stroke: "var(--color-card)", strokeWidth: 2 };
  * months, and the social summary. In investor view only approved months count
  * for the environment figures.
  */
-export function useHomeInsights(fy: number, sites: Site[], approvedMonths: Set<string> | null) {
+export function useHomeInsights(
+  period: FilterPeriod,
+  sites: Site[],
+  approvedMonths: Set<string> | null,
+) {
   const book = useDataBook(null);
   const profiles = useProfiles();
   const events = useEvents(null);
   const inspections = useInspections(null);
   const portal = usePortalHistory();
-  const f: Filters = useMemo(() => ({ ...DEFAULT_FILTERS, range: `fy:${fy}` }), [fy]);
+  const { custom, fy, from, to } = period;
+  const f: Filters = useMemo(
+    () => ({
+      ...DEFAULT_FILTERS,
+      range: custom ? (`range:${from}:${to}` as const) : (`fy:${fy}` as const),
+    }),
+    [custom, fy, from, to],
+  );
   const env = useMemo(() => {
     const months = approvedMonths
       ? book.months.filter((m) => approvedMonths.has(`${m.siteId}|${m.period}`))
@@ -127,11 +137,11 @@ export type HomeInsights = ReturnType<typeof useHomeInsights>;
  * from submitted data book months. In investor view only approved months count.
  */
 export function ClimateImpactCard({
-  fy,
+  period,
   insights,
   approvedOnly,
 }: {
-  fy: number;
+  period: FilterPeriod;
   insights: HomeInsights;
   approvedOnly: boolean;
 }) {
@@ -139,11 +149,11 @@ export function ClimateImpactCard({
 
   const rows = useMemo(() => {
     const byPeriod = new Map(env.trend.map((t) => [t.period as string, t]));
-    return fyPeriods(fy).map(({ label, period }) => {
-      const t = byPeriod.get(period);
+    return periodMonths(period).map(({ label, period: ym }) => {
+      const t = byPeriod.get(ym);
       return { label, co2: t ? Number(t.co2) : null, diesel: t ? Number(t.diesel) : null };
     });
-  }, [env.trend, fy]);
+  }, [env.trend, period]);
   const has = env.periods.length > 0;
 
   return (
@@ -154,7 +164,7 @@ export function ClimateImpactCard({
             <Leaf className="h-4 w-4" aria-hidden />
           </span>
           <div>
-            <p className="text-[13px] font-semibold">Climate impact · {fyLabel(fy)}</p>
+            <p className="text-[13px] font-semibold">Climate impact · {period.label}</p>
             <p className="text-[11.5px] text-muted-foreground">
               Electric fleet vs diesel for the same km
               {approvedOnly ? " · approved months only" : " · submitted data book months"}
@@ -168,8 +178,8 @@ export function ClimateImpactCard({
           {loading
             ? "Loading…"
             : approvedOnly
-              ? `No approved months for ${fyLabel(fy)} yet — CO₂ avoided appears once months are approved in Review.`
-              : `No data book months for ${fyLabel(fy)} yet — CO₂ avoided appears once sites submit their month.`}
+              ? `No approved months for ${period.label} yet — CO₂ avoided appears once months are approved in Review.`
+              : `No data book months for ${period.label} yet — CO₂ avoided appears once sites submit their month.`}
         </p>
       ) : (
         <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
@@ -217,19 +227,19 @@ export function ClimateImpactCard({
  * registers), inspection pass rate.
  */
 export function PeopleSafetyCard({
-  fy,
+  period,
   insights,
   onOpen,
 }: {
-  fy: number;
+  period: FilterPeriod;
   insights: HomeInsights;
   onOpen?: () => void;
 }) {
   const s = insights.social;
   const rows = useMemo(() => {
     const byPeriod = new Map(s.trend.map((t) => [t.period as string, t]));
-    return fyPeriods(fy).map(({ label, period }) => {
-      const t = byPeriod.get(period);
+    return periodMonths(period).map(({ label, period: ym }) => {
+      const t = byPeriod.get(ym);
       return {
         label,
         nearMiss: t ? Number(t.nearMiss) : 0,
@@ -237,14 +247,14 @@ export function PeopleSafetyCard({
         accidents: t ? Number(t.accidents) : 0,
       };
     });
-  }, [s.trend, fy]);
+  }, [s.trend, period]);
   const inc = s.incidents;
   const incidents = inc.nearMiss + inc.firstAid + inc.accidents;
   const loading = insights.loading;
 
   return (
     <PanelCard>
-      <CardHead icon={HeartPulse} title={`People & safety · ${fyLabel(fy)}`} onOpen={onOpen} />
+      <CardHead icon={HeartPulse} title={`People & safety · ${period.label}`} onOpen={onOpen} />
       <div className="space-y-3 p-4 pt-1">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Stat label="Training" value={fmtIn(s.trainingHours)} unit="person-h" />

@@ -175,6 +175,8 @@ export type MonthlyMonth = {
 export type MonthlyReport = {
   fy: number;
   label: string;
+  /** A custom from/to month range rather than a whole FY. */
+  custom?: boolean;
   sites: { id: string; name: string }[];
   rows: MonthlyRow[];
   months: MonthlyMonth[];
@@ -182,16 +184,26 @@ export type MonthlyReport = {
   coverage: ReportCoverage;
 };
 
-/** The AMR / BRSR figures April to March, with the FY total. */
-export function getMonthly(fy: number, siteIds: string[], approvedOnly = false) {
+/** The months the month-wise figures cover: an FY, or a custom range. */
+export type MonthWindow = { custom: boolean; fy: number; from: string; to: string; label: string };
+
+function windowQuery(w: MonthWindow, siteIds: string[]) {
+  const q = new URLSearchParams(w.custom ? { from: w.from, to: w.to } : { fy: String(w.fy) });
+  for (const id of siteIds) q.append("siteId", id);
+  return q.toString();
+}
+
+/** The AMR / BRSR figures month by month (an FY, or a custom range), with the total. */
+export function getMonthly(w: MonthWindow, siteIds: string[], approvedOnly = false) {
   return esgApi.get<MonthlyReport>(
-    `/reports/monthly?${query(fy, siteIds)}${approvedOnly ? "&approvedOnly=true" : ""}`,
+    `/reports/monthly?${windowQuery(w, siteIds)}${approvedOnly ? "&approvedOnly=true" : ""}`,
   );
 }
 
-export async function downloadMonthly(fy: number, siteIds: string[]) {
-  const { blob, fileName } = await esgDownload(`/reports/monthly/excel`, { fy, siteIds });
-  return saveBlob(blob, fileName === "report" ? `Monthwise_${fyLabel(fy)}.xlsx` : fileName);
+export async function downloadMonthly(w: MonthWindow, siteIds: string[]) {
+  const body = w.custom ? { from: w.from, to: w.to, siteIds } : { fy: w.fy, siteIds };
+  const { blob, fileName } = await esgDownload(`/reports/monthly/excel`, body);
+  return saveBlob(blob, fileName === "report" ? `Monthwise_${w.label}.xlsx` : fileName);
 }
 
 function saveBlob(blob: Blob, name: string) {

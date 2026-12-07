@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { FilterPeriod } from "@/lib/esg-filter";
 import {
   Bar,
   BarChart,
@@ -10,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { fyLabel, type MonthlyReport } from "@/lib/esg-reports";
+import type { MonthlyReport } from "@/lib/esg-reports";
 import { AXIS_TICK, GRID, fmtIn, fmtTick } from "@/lib/esg-home";
 import { seriesVar } from "../monitoring/overview/overview-data";
 import { PanelCard } from "../primitives";
@@ -24,11 +25,11 @@ type Row = { label: string; due: boolean } & Record<string, number | null | stri
  * what is recorded so far, and months that have not ended are shaded.
  */
 export function HomeTrendCharts({
-  fy,
+  period,
   data,
   loading,
 }: {
-  fy: number;
+  period: FilterPeriod;
   data: MonthlyReport | null;
   loading: boolean;
 }) {
@@ -77,7 +78,7 @@ export function HomeTrendCharts({
       <PanelCard className="px-4 py-6 text-center text-[12.5px] text-muted-foreground">
         {loading
           ? "Loading monthly trends…"
-          : `No submitted monthly data for ${fyLabel(fy)} yet — trends appear once sites submit their data book months in the Data portal.`}
+          : `No submitted monthly data for ${period.label} yet — trends appear once sites submit their data book months in the Data portal.`}
       </PanelCard>
     );
 

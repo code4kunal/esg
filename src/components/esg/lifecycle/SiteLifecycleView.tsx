@@ -67,7 +67,7 @@ const LANES: Lane[] = [
     title: "Labour",
     icon: UserCog,
     tone: "var(--color-warning)",
-    permitHint: "Labour law compliance",
+    permitHint: "Labour law requirements",
     complianceHint: "Wage & hour verification",
     monitoringTitle: "Social Monitoring",
     monitoringHint: "Workforce demographics",
@@ -298,7 +298,7 @@ export function SiteLifecycleView({
                     onClick={() => goto("sites", { sub: site.id })}
                   />
                   <Box
-                    title="Compliance"
+                    title="Legal"
                     sub={lane.complianceHint}
                     stat={comp}
                     onClick={() => goto("sites", { sub: site.id })}

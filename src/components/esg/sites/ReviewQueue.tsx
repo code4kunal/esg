@@ -38,7 +38,7 @@ export function useReviewQueue(): ReviewRow[] {
         doc,
         scId: sc.id,
         siteId: sc.siteId ?? null,
-        itemName: item?.name ?? "Unknown compliance",
+        itemName: item?.name ?? "Unknown legal item",
         where: site ? site.name : `${entityName(sc.entityId)} (company)`,
         waitingDays: Math.max(0, daysSince(doc.uploadedAt)),
       });
@@ -73,7 +73,7 @@ export function ReviewQueue({
       {rows.length === 0 ? (
         <EmptyState
           title="Nothing waiting for review"
-          hint="Documents uploaded on any site or company compliance appear here until they are verified or rejected."
+          hint="Documents uploaded on any site or company legal item appear here until they are verified or rejected."
         />
       ) : (
         <PanelCard>
@@ -97,7 +97,9 @@ export function ReviewQueue({
                     </span>
                   </span>
                   <span className="hidden shrink-0 text-right text-[11.5px] text-muted-foreground sm:block">
-                    {r.doc.uploadedByName || personName(r.doc.uploadedBy)}
+                    {r.doc.uploadedBy === actor.id
+                      ? "You — someone else verifies"
+                      : r.doc.uploadedByName || personName(r.doc.uploadedBy)}
                     <span className="block">{fmtDate(r.doc.uploadedAt.slice(0, 10))}</span>
                   </span>
                   <span
@@ -109,7 +111,7 @@ export function ReviewQueue({
                     {r.waitingDays === 0 ? "today" : `${r.waitingDays}d waiting`}
                   </span>
                   <span className="flex shrink-0 items-center text-[12px] font-medium text-primary">
-                    {actor.canVerify ? "Review" : "Open"}
+                    {actor.canVerify && r.doc.uploadedBy !== actor.id ? "Review" : "Open"}
                     <ChevronRight className="h-4 w-4" aria-hidden />
                   </span>
                 </button>

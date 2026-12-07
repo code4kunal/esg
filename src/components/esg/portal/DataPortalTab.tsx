@@ -22,19 +22,14 @@ import { Segmented } from "../Segmented";
 
 type StatusFilter = PortalStatus | "not_started" | "all";
 
-/** The twelve months of a financial year, April to March (YYYY-MM). */
-function fyPeriods(fy: number): string[] {
-  return Array.from({ length: 12 }, (_, i) => {
-    const m = ((i + 3) % 12) + 1;
-    return `${i < 9 ? fy : fy + 1}-${String(m).padStart(2, "0")}`;
-  });
-}
-
-/** The latest month of the FY that has ended, else April. */
-function fyDefaultPeriod(fy: number): string {
+/** The latest month of the period that has ended, else its first month. */
+function defaultPeriodIn(months: string[]): string {
   const last = defaultPeriod();
-  const months = fyPeriods(fy);
-  return months.includes(last) ? last : last > months[11] ? months[11] : months[0];
+  return months.includes(last)
+    ? last
+    : last > months[months.length - 1]
+      ? months[months.length - 1]
+      : months[0];
 }
 
 /**
@@ -44,20 +39,22 @@ function fyDefaultPeriod(fy: number): string {
  * and Impact reports. ?sub=<YYYY-MM>:<siteId> opens a site's month.
  */
 export function DataPortalTab({ initialSub }: { initialSub?: string }) {
-  const { sites, filter, scopedSites } = useEsg();
+  const { sites, scopedSites, timeframe } = useEsg();
   const [p0, s0] = (initialSub ?? "").split(":");
-  // Months follow the FY in the ESG filter bar; a deep-linked month is kept
-  // on first load even if it sits outside that FY.
-  const [period, setPeriod] = useState(/^\d{4}-\d{2}$/.test(p0) ? p0 : fyDefaultPeriod(filter.fy));
-  const lastFy = useRef(filter.fy);
+  // Months follow the period in the ESG filter bar (FY or custom range); a
+  // deep-linked month is kept on first load even if it sits outside it.
+  const [period, setPeriod] = useState(
+    /^\d{4}-\d{2}$/.test(p0) ? p0 : defaultPeriodIn(timeframe.months),
+  );
+  const lastWindow = useRef(timeframe.label);
   useEffect(() => {
-    if (lastFy.current === filter.fy) return;
-    lastFy.current = filter.fy;
-    setPeriod(fyDefaultPeriod(filter.fy));
-  }, [filter.fy]);
-  // Months of the FY up to this month (future months can't be entered yet).
+    if (lastWindow.current === timeframe.label) return;
+    lastWindow.current = timeframe.label;
+    setPeriod(defaultPeriodIn(timeframe.months));
+  }, [timeframe]);
+  // Months of the period up to this month (future months can't be entered yet).
   const thisMonth = new Date().toISOString().slice(0, 7);
-  const fyMonths = fyPeriods(filter.fy);
+  const fyMonths = timeframe.months;
   const periods = fyMonths.filter((p) => p <= thisMonth).reverse();
   if (periods.length === 0) periods.push(fyMonths[0]);
   const periodOptions = periods.includes(period) ? periods : [period, ...periods];

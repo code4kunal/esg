@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { BRANCHES, type Branch } from "@/lib/esg-sites";
+import { BRANCHES, libraryItems, type Branch } from "@/lib/esg-sites";
 import { EmptyState, PanelCard, useEsg } from "../primitives";
 import { SectionHeader } from "./SectionHeader";
 
@@ -39,7 +39,7 @@ export function CategoriesPanel() {
     (a, b) => bOrder(a.branch) - bOrder(b.branch) || a.order - b.order,
   );
   const itemCount = (subId: string) =>
-    state.items.filter((i) => i.subcategoryId === subId && i.active).length;
+    libraryItems(state.items).filter((i) => i.subcategoryId === subId && i.active).length;
 
   const save = () => {
     if (!edit?.name.trim()) return;
@@ -70,7 +70,7 @@ export function CategoriesPanel() {
       <SectionHeader
         icon={FolderTree}
         title="Categories"
-        description="Folders for the compliance list — e.g. Environmental › Consents — each under a branch of the lifecycle: Environment, Labour, OH&S, or General (company & site documents). They only group compliances; they don't change any checklist."
+        description="Folders for the legal list — e.g. Environmental › Consents — each under a branch of the lifecycle: Environment, Labour, OH&S, or General (company & site documents). They only group legal items; they don't change any checklist."
         action={
           <Can perm="master.compliance.edit">
             <Button
@@ -112,7 +112,7 @@ export function CategoriesPanel() {
                       <BranchChip branch={c.branch ?? "general"} />
                     </div>
                     <div className="text-[11.5px] text-muted-foreground">
-                      {subs.length} sub-categories · {total} compliances
+                      {subs.length} sub-categories · {total} legal items
                       {!c.active && " · inactive"}
                     </div>
                   </div>
@@ -143,7 +143,7 @@ export function CategoriesPanel() {
                       <span className="min-w-0 flex-1 truncate text-[12.5px]">{s.name}</span>
                       <span className="shrink-0 text-[11.5px] text-muted-foreground">
                         {itemCount(s.id) === 0 ? (
-                          "No compliances yet"
+                          "No legal items yet"
                         ) : (
                           <>
                             <span className="num">{itemCount(s.id)}</span>{" "}
@@ -234,8 +234,8 @@ export function CategoriesPanel() {
                     ))}
                   </select>
                   <p className="text-[11.5px] text-muted-foreground">
-                    Its compliances show under this branch in the lifecycle, the site checklist and
-                    reports. A single compliance can override it.
+                    Its legal items show under this branch in the lifecycle, the site checklist and
+                    reports. A single legal item can override it.
                   </p>
                 </div>
               )}

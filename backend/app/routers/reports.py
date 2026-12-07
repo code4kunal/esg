@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import uuid
+from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -157,20 +159,78 @@ def fy_label(fy: int) -> str:
     return f"FY {fy}-{str(fy + 1)[2:]}"
 
 
-def _months_due(fy: int, today: dt.date | None = None) -> int:
-    """Months of the FY that have ended (a year in progress expects fewer)."""
-    today = today or dt.date.today()
-    ended = (today.year - fy) * 12 + today.month - 4  # Apr..last month
-    return max(0, min(12, ended))
-
-
-def _month_index(fy: int, d: dt.date) -> int:
-    """0 for April of the FY .. 11 for March."""
-    return (d.year - fy) * 12 + d.month - 4
-
-
 def _range(fy: int) -> tuple[dt.date, dt.date]:
     return dt.date(fy, 4, 1), dt.date(fy + 1, 4, 1)
+
+
+MAX_WINDOW_MONTHS = 36
+
+
+@dataclass(frozen=True)
+class Window:
+    """The months a figure covers: a financial year (April to March) or a
+    custom from-month .. to-month range chosen in the ESG filter."""
+
+    start: dt.date  # first day of the first month
+    months: int
+    label: str
+    fy: int  # the FY of the first month (FY reports, file names)
+
+    @property
+    def end(self) -> dt.date:  # first day after the last month
+        y, m = divmod(self.start.month - 1 + self.months, 12)
+        return dt.date(self.start.year + y, m + 1, 1)
+
+    def index(self, d: dt.date) -> int:
+        return (d.year - self.start.year) * 12 + d.month - self.start.month
+
+    def month(self, i: int) -> str:
+        y, m = divmod(self.start.month - 1 + i, 12)
+        return f"{self.start.year + y}-{m + 1:02d}"
+
+    def due(self, today: dt.date | None = None) -> int:
+        """Months of the window that have ended."""
+        today = today or dt.date.today()
+        return max(0, min(self.months, self.index(today)))
+
+
+def fy_window(fy: int) -> Window:
+    return Window(dt.date(fy, 4, 1), 12, fy_label(fy), fy)
+
+
+def _ym(value: str, what: str) -> dt.date:
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", value or ""):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, f"{what} must be YYYY-MM"
+        )
+    return dt.date(int(value[:4]), int(value[5:7]), 1)
+
+
+def window_of(fy: int | None, start: str | None, end: str | None) -> Window:
+    """FY, or a custom month range when both from and to are given."""
+    if start or end:
+        if not (start and end):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY, "give both from and to"
+            )
+        a, b = _ym(start, "from"), _ym(end, "to")
+        n = (b.year - a.year) * 12 + b.month - a.month + 1
+        if n < 1:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY, "from must not be after to"
+            )
+        if n > MAX_WINDOW_MONTHS:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                f"a custom range can cover at most {MAX_WINDOW_MONTHS} months",
+            )
+        label = f"{_month_label(start)} to {_month_label(end)}"
+        return Window(a, n, label, a.year if a.month >= 4 else a.year - 1)
+    if fy is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "give fy, or from and to"
+        )
+    return fy_window(fy)
 
 
 _NO_SITE = uuid.UUID(int=0)
@@ -224,9 +284,13 @@ async def _period(
     sites: list[dict],
     f: dict[str, float],
     approved_only: bool = False,
+    window: Window | None = None,
 ) -> dict:
+    """The figures for a window of months — the FY by default."""
+    w = window or fy_window(fy)
+    n = w.months
     ids = [s["id"] for s in sites]
-    start, end = _range(fy)
+    start, end = w.start, w.end
     ctx = await site_context(session, ids)
     months = (
         (
@@ -258,14 +322,14 @@ async def _period(
         }
     not_approved = 0
     v = {k: 0.0 for k, _, _ in BASE}
-    # the same figures for each month of the FY (Apr = 0), summing to v
-    mv = [{k: 0.0 for k, _, _ in BASE} for _ in range(12)]
-    m_scope2 = [0.0] * 12
-    m_sites = [0] * 12
-    m_waste = [0] * 12
+    # the same figures for each month of the window (first month = 0), summing to v
+    mv = [{k: 0.0 for k, _, _ in BASE} for _ in range(n)]
+    m_scope2 = [0.0] * n
+    m_sites = [0] * n
+    m_waste = [0] * n
     per_site = {s["id"]: {"months": 0, "drafts": 0} for s in sites}
     # each site's data book month: "submitted" / "draft" / None (not started)
-    status_by_site: dict[Any, list[str | None]] = {s["id"]: [None] * 12 for s in sites}
+    status_by_site: dict[Any, list[str | None]] = {s["id"]: [None] * n for s in sites}
     estimated = renewable_no_kwh = 0
     scope2 = 0.0
 
@@ -276,17 +340,17 @@ async def _period(
     for m in months:
         if m["status"] != "submitted":
             per_site[m["site_id"]]["drafts"] += 1
-            status_by_site[m["site_id"]][_month_index(fy, m["period"])] = "draft"
+            status_by_site[m["site_id"]][w.index(m["period"])] = "draft"
             continue
         if (
             approved_only
             and (m["site_id"], m["period"].strftime("%Y-%m")) not in approved
         ):
             not_approved += 1
-            status_by_site[m["site_id"]][_month_index(fy, m["period"])] = "awaiting"
+            status_by_site[m["site_id"]][w.index(m["period"])] = "awaiting"
             continue
         per_site[m["site_id"]]["months"] += 1
-        i = _month_index(fy, m["period"])
+        i = w.index(m["period"])
         m_sites[i] += 1
         status_by_site[m["site_id"]][i] = "submitted"
         d = derive(m, f, ctx.get(m["site_id"]))
@@ -344,7 +408,7 @@ async def _period(
             waste_skipped += 1
             continue
         waste_rows += 1
-        i = _month_index(fy, e["event_date"])
+        i = w.index(e["event_date"])
         m_waste[i] += 1
         cat = (e["category"] or "").lower()
         if e["register"] == "solid_waste":
@@ -361,18 +425,18 @@ async def _period(
         return s2 / nonren * 1000 if nonren > 0 else f["grid_ef"]
 
     v["grid_ef"] = grid(v, scope2)
-    for i in range(12):
+    for i in range(n):
         mv[i]["grid_ef"] = grid(mv[i], m_scope2[i])
 
     submitted = sum(p["months"] for p in per_site.values())
     return {
-        "fy": fy,
-        "label": fy_label(fy),
+        "fy": w.fy,
+        "label": w.label,
         "values": v,
         "coverage": {
             "siteMonths": submitted,
-            "expectedSiteMonths": _months_due(fy) * len(sites),
-            "monthsDue": _months_due(fy),
+            "expectedSiteMonths": w.due() * len(sites),
+            "monthsDue": w.due(),
             "draftMonths": sum(p["drafts"] for p in per_site.values()),
             "estimatedMonths": estimated,
             "wasteRows": waste_rows,
@@ -393,13 +457,13 @@ async def _period(
         },
         "months": [
             {
-                "month": f"{fy + (i + 3) // 12}-{(i + 3) % 12 + 1:02d}",
-                "due": i < _months_due(fy),
+                "month": w.month(i),
+                "due": i < w.due(),
                 "siteMonths": m_sites[i],
                 "wasteRows": m_waste[i],
                 "values": mv[i],
             }
-            for i in range(12)
+            for i in range(n)
         ],
     }
 
@@ -857,7 +921,7 @@ def _month_label(ym: str) -> str:
 
 async def _monthly(
     session: AsyncSession,
-    fy: int,
+    window: Window,
     site_ids: list[uuid.UUID] | None,
     approved_only: bool = False,
 ) -> dict:
@@ -867,7 +931,7 @@ async def _monthly(
             status.HTTP_422_UNPROCESSABLE_ENTITY, "choose at least one site"
         )
     f = await factors(session)
-    p = await _period(session, fy, sites, f, approved_only)
+    p = await _period(session, window.fy, sites, f, approved_only, window)
     meta = {k: (label, unit) for k, label, unit in BASE + DERIVED}
     months = []
     for m in p["months"]:
@@ -893,8 +957,10 @@ async def _monthly(
         )
     total = _round(complete(p["values"], f))
     return {
-        "fy": fy,
-        "label": fy_label(fy),
+        "fy": window.fy,
+        "label": window.label,
+        # a custom from/to range instead of a whole FY
+        "custom": window != fy_window(window.fy),
         "sites": [{"id": str(s["id"]), "name": s["name"]} for s in sites],
         "rows": [
             {
@@ -916,20 +982,28 @@ async def _monthly(
 async def monthly(
     session: Db,
     principal: Can_view,
-    fy: Annotated[int, Query(ge=2000, le=2100)],
+    fy: Annotated[int | None, Query(ge=2000, le=2100)] = None,
+    start: Annotated[str | None, Query(alias="from")] = None,
+    end: Annotated[str | None, Query(alias="to")] = None,
     site_ids: Annotated[list[uuid.UUID] | None, Query(alias="siteId")] = None,
     approved_only: Annotated[bool, Query(alias="approvedOnly")] = False,
 ):
-    """The AMR / BRSR figures month by month (April to March) with the FY
-    total; the same submitted months and waste rows the reports use.
+    """The AMR / BRSR figures month by month with the total — for an FY (April
+    to March) or a custom from..to month range (YYYY-MM, at most 36 months);
+    the same submitted months and waste rows the reports use.
     approvedOnly (investor view): only months approved in the Data portal."""
-    return await _monthly(session, fy, _in_scope(principal, site_ids), approved_only)
+    return await _monthly(
+        session, window_of(fy, start, end), _in_scope(principal, site_ids), approved_only
+    )
 
 
 class MonthlyIn(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    fy: int = Field(ge=2000, le=2100)
+    fy: int | None = Field(default=None, ge=2000, le=2100)
+    # custom month range (YYYY-MM), instead of the FY
+    start: str | None = Field(default=None, alias="from")
+    end: str | None = Field(default=None, alias="to")
     site_ids: list[uuid.UUID] = Field(default_factory=list, alias="siteIds")
 
 
@@ -937,9 +1011,15 @@ def monthly_file(data: dict) -> bytes:
     n = len(data["months"])
     head = [("Figure", STYLE_HEAD), ("Unit", STYLE_HEAD)]
     head += [(m["label"], STYLE_HEAD) for m in data["months"]]
-    head.append(("FY total", STYLE_HEAD))
+    head.append(("Total" if data.get("custom") else "FY total", STYLE_HEAD))
     rows: list[list[tuple[Any, int]]] = [
-        [(f"Month-wise ESG figures - {data['label']} (April to March)", STYLE_BOLD)],
+        [
+            (
+                f"Month-wise ESG figures - {data['label']}"
+                + ("" if data.get("custom") else " (April to March)"),
+                STYLE_BOLD,
+            )
+        ],
         [("Sites: " + ", ".join(s["name"] for s in data["sites"]), STYLE_TEXT)],
         [
             (
@@ -983,8 +1063,9 @@ def monthly_file(data: dict) -> bytes:
 
 @router.post("/reports/monthly/excel")
 async def monthly_excel(body: MonthlyIn, session: Db, principal: Can_view):
-    data = await _monthly(session, body.fy, _in_scope(principal, body.site_ids))
-    file_name = f"Monthwise_{fy_label(body.fy).replace(' ', '_')}.xlsx"
+    window = window_of(body.fy, body.start, body.end)
+    data = await _monthly(session, window, _in_scope(principal, body.site_ids))
+    file_name = "Monthwise_" + re.sub(r"[^A-Za-z0-9-]+", "_", window.label) + ".xlsx"
     return Response(
         content=monthly_file(data),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

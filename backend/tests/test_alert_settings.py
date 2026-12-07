@@ -75,7 +75,7 @@ async def test_edit_needs_permission(async_client, db_conn):
 
 
 @pytest.mark.asyncio
-async def test_block_self_verify_document(async_client, db_conn):
+async def test_uploader_cannot_verify_own_document(async_client, db_conn):
     from test_site_setup import _library, _onboard, _state
 
     h = await _admin(async_client, db_conn)
@@ -91,11 +91,12 @@ async def test_block_self_verify_document(async_client, db_conn):
     d1 = (await async_client.post(f"{API}/site-compliances/{sc}/documents", headers=h, json=doc)).json()["id"]
     d2 = (await async_client.post(f"{API}/site-compliances/{sc}/documents", headers=h, json=doc)).json()["id"]
 
-    # Off (default): the uploader may verify their own document.
-    assert (await async_client.post(f"{API}/compliance-documents/{d1}/verify", headers=h)).status_code == 200
-
-    assert (await async_client.put(URL, headers=h, json={"blockSelfApproval": True})).status_code == 200
-    assert (await async_client.post(f"{API}/compliance-documents/{d2}/verify", headers=h)).status_code == 403
+    # Always enforced: the uploader cannot verify their own document, even with
+    # the old switch sent as off; a second person can.
+    assert (await async_client.put(URL, headers=h, json={"blockSelfApproval": False})).status_code == 200
+    assert (await async_client.post(f"{API}/compliance-documents/{d1}/verify", headers=h)).status_code == 403
+    checker = await _admin(async_client, db_conn, "esg.checker")
+    assert (await async_client.post(f"{API}/compliance-documents/{d1}/verify", headers=checker)).status_code == 200
     # Rejecting your own upload is still allowed (it is a withdrawal, not an approval).
     resp = await async_client.post(
         f"{API}/compliance-documents/{d2}/reject", headers=h, json={"reason": "wrong file"}

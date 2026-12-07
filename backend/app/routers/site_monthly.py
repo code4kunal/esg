@@ -6,10 +6,11 @@ water, solar, training hours…) once per month:
     (none) --save--> draft --submit--> submitted --approve--> approved
     submitted / approved --return(reason)--> returned --save/submit--> submitted
 
-Approval is one step (decided 2026-11-25). Phase 1: the ESG Admin does every
-step (permission keys data.enter / data.review, both held by Admin), so a
-self-approval is allowed and flagged ("selfApproved") unless Setup turns on
-"block self-approval". Reports use approved months only.
+Approval is one step (decided 2026-11-25); Setup can turn on two-step review.
+Maker-checker is always enforced (2026-12-07): whoever submitted a month cannot
+review or approve it, and in two-step mode the reviewer cannot also approve it.
+"selfApproved" stays in the JSON for months approved before that. Reports use
+approved months only.
 
 Indicators are the indicator_definitions master (applies_to = 'site').
 JSON is camelCase.
@@ -93,8 +94,10 @@ def _entry_json(r, values: dict[str, float | None]) -> dict:
         "updatedAt": _iso(r["updated_at"]),
         "updatedByName": r["updated_by_name"] or r["updated_by_ref"],
         "submittedAt": _iso(r["submitted_at"]),
+        "submittedBy": r["submitted_by_ref"],
         "submittedByName": r["submitted_by_name"],
         "reviewedAt": _iso(r["reviewed_at"]),
+        "reviewedBy": r["reviewed_by_ref"],
         "reviewedByName": r["reviewed_by_name"],
         "approvedAt": _iso(r["approved_at"]),
         "approvedByName": r["approved_by_name"],
@@ -421,17 +424,24 @@ async def approve_month(
             else "only a submitted month can be approved",
         )
     previous = entry["status"]
-    submitted_by = (
-        await _row(
-            session,
-            "SELECT submitted_by_ref FROM esg_site_monthly WHERE id = :id",
-            {"id": uuid.UUID(entry["id"])},
-        )
-    )["submitted_by_ref"]
-    if submitted_by == principal.username and await block_self_approval(session):
+    who = await _row(
+        session,
+        "SELECT submitted_by_ref, reviewed_by_ref FROM esg_site_monthly WHERE id = :id",
+        {"id": uuid.UUID(entry["id"])},
+    )
+    if who["submitted_by_ref"] == principal.username and await block_self_approval(session):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             "you submitted this month — someone else must approve it",
+        )
+    if (
+        two_step
+        and who["reviewed_by_ref"] == principal.username
+        and await block_self_approval(session)
+    ):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "you reviewed this month — a different person must approve it",
         )
 
     await session.execute(
@@ -453,7 +463,6 @@ async def approve_month(
         "approve",
         previous_status=previous,
         new_status="approved",
-        reason="self-approved" if submitted_by == principal.username else None,
     )
     await session.commit()
     return await _entry(session, site_id, period)

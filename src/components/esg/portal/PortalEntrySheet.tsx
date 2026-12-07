@@ -53,8 +53,13 @@ export function PortalEntrySheet({
   api: ReturnType<typeof usePortal>;
   onClose: () => void;
 }) {
-  const { goto } = useEsg();
+  const { goto, access } = useEsg();
   const status = row?.status ?? null;
+  // maker-checker: the submitter can't review or approve their own month, and
+  // in two-step mode the reviewer can't also approve it
+  const submittedByMe = !!access.me && row?.submittedBy === access.me;
+  const reviewedByMe = !!access.me && row?.reviewedBy === access.me;
+  const cannotApprove = submittedByMe || (data.twoStepReview && reviewedByMe);
   const editable = !status || status === "draft" || status === "returned";
   const inds = data.indicators.filter((i) => row?.applicable.includes(i.id));
   const init = () =>
@@ -367,7 +372,12 @@ export function PortalEntrySheet({
                     <Can perm="data.review">
                       <Button
                         size="sm"
-                        disabled={!!busy}
+                        disabled={!!busy || submittedByMe}
+                        title={
+                          submittedByMe
+                            ? "You submitted this month — someone else must review it"
+                            : undefined
+                        }
                         onClick={() =>
                           void run(
                             "review",
@@ -384,7 +394,14 @@ export function PortalEntrySheet({
                     <Can perm="data.approve">
                       <Button
                         size="sm"
-                        disabled={!!busy}
+                        disabled={!!busy || cannotApprove}
+                        title={
+                          cannotApprove
+                            ? submittedByMe
+                              ? "You submitted this month — someone else must approve it"
+                              : "You reviewed this month — a different person must approve it"
+                            : undefined
+                        }
                         onClick={() =>
                           void run(
                             "approve",

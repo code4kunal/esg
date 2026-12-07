@@ -263,7 +263,8 @@ export function Splits({
                 <th className="py-1 text-right">Run km</th>
                 <th className="py-1 text-right">kWh</th>
                 <th className="py-1 text-right">CO₂ avoided t</th>
-                <th className="py-1 text-right">Net CO₂ t</th>
+                <th className="py-1 text-right">CO₂ emitted t (Scope 2)</th>
+                <th className="py-1 text-right">Net CO₂ emitted t</th>
               </tr>
             </thead>
             <tbody>
@@ -281,7 +282,8 @@ export function Splits({
                     <td className="num py-1 text-right">{fmtNum(t.runKm)}</td>
                     <td className="num py-1 text-right">{fmtNum(t.energyKwh)}</td>
                     <td className="num py-1 text-right">{fmtNum(t.co2AvoidedT, 1)}</td>
-                    <td className="num py-1 text-right">{fmtNum(t.netCo2T, 1)}</td>
+                    <td className="num py-1 text-right">{fmtNum(t.co2EmittedT, 1)}</td>
+                    <td className="num py-1 text-right">{fmtNum(t.netCo2EmittedT, 1)}</td>
                   </tr>
                 );
               })}

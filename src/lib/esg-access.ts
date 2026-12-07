@@ -75,6 +75,8 @@ export type MyAccess = {
   loading: boolean;
   /** The broadest role, e.g. "admin", "site_manager". */
   role: string | null;
+  /** The signed-in person's username — the "by" ref on what they submit / upload. */
+  me: string | null;
   permissions: ReadonlySet<string>;
   /** True when the signed-in person holds `permission` (on at least one site). */
   can: (permission: string) => boolean;
@@ -89,16 +91,20 @@ export type MyAccess = {
  */
 export function useMyAccess(): MyAccess {
   const local = ESG_DATA_SOURCE !== "api";
-  const [state, setState] = useState<{ role: string | null; perms: Set<string> } | null>(
-    local ? { role: "admin", perms: new Set() } : null,
-  );
+  const [state, setState] = useState<{
+    role: string | null;
+    me: string | null;
+    perms: Set<string>;
+  } | null>(local ? { role: "admin", me: null, perms: new Set() } : null);
   useEffect(() => {
     if (local) return;
     let live = true;
     esgApi
-      .get<{ role: string; permissions: string[] }>("/auth/whoami")
-      .then((r) => live && setState({ role: r.role, perms: new Set(r.permissions) }))
-      .catch(() => live && setState({ role: null, perms: new Set() }));
+      .get<{ role: string; username: string; permissions: string[] }>("/auth/whoami")
+      .then(
+        (r) => live && setState({ role: r.role, me: r.username, perms: new Set(r.permissions) }),
+      )
+      .catch(() => live && setState({ role: null, me: null, perms: new Set() }));
     return () => {
       live = false;
     };
@@ -109,6 +115,7 @@ export function useMyAccess(): MyAccess {
     return {
       loading: state === null,
       role: state?.role ?? null,
+      me: state?.me ?? null,
       permissions: perms,
       can,
       canAny: (...ps: string[]) => ps.some(can),

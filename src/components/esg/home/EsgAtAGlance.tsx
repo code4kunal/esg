@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { FilterPeriod } from "@/lib/esg-filter";
 import {
   ArrowRight,
   Bus,
@@ -11,7 +12,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fyLabel, type MonthlyReport } from "@/lib/esg-reports";
+import type { MonthlyReport } from "@/lib/esg-reports";
 import { fmtIn } from "@/lib/esg-home";
 import type { RiskCategory } from "@/lib/esg-lifecycle";
 import { PanelCard } from "../primitives";
@@ -151,17 +152,17 @@ const RISK: { k: RiskCategory; cls: string }[] = [
 
 /**
  * The page investors see first: the FY's impact chain (fleet km → electricity
- * → emissions → CO₂ avoided vs diesel) and the E / S / G pillars. In investor
+ * → emissions) and the E / S / G pillars. In investor
  * view the figures come from approved months only.
  */
 export function EsgAtAGlance({
-  fy,
+  period,
   monthly,
   insights,
   gov,
   investorName,
 }: {
-  fy: number;
+  period: FilterPeriod;
   monthly: MonthlyReport | null;
   insights: HomeInsights;
   gov: Governance;
@@ -196,7 +197,7 @@ export function EsgAtAGlance({
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-emerald-300">
-                ESG at a glance · {fyLabel(fy)}
+                ESG at a glance · {period.label}
               </p>
               <h2 className="mt-1 text-[19px] font-semibold tracking-tight">
                 {investorName ? `${investorName} portfolio` : "Transvolt ESG portfolio"}
@@ -228,21 +229,6 @@ export function EsgAtAGlance({
               value={v(emissions, 1)}
               unit="t CO₂e"
               sub={intensity == null ? "Scope 1 + 2" : `${fmtIn(intensity, 0)} g CO₂e per km`}
-            />
-            <Arrow />
-            <Node
-              icon={Leaf}
-              label="CO₂ avoided vs diesel"
-              value={env.periods.length ? fmtIn(env.co2Avoided, 1) : "—"}
-              unit="t CO₂e"
-              sub={
-                env.periods.length
-                  ? `${fmtIn(env.diesel)} L diesel saved · ${fmtIn(env.trees)} trees`
-                  : investorName
-                    ? "Appears once months are approved"
-                    : "Appears once months are submitted"
-              }
-              outcome
             />
           </div>
         </div>
@@ -309,7 +295,7 @@ export function EsgAtAGlance({
           icon={Scale}
           rows={[
             {
-              label: "Compliance in force",
+              label: "Legal in force",
               value: `${gov.compliancePct}%`,
               hint: `${gov.complianceDone} of ${gov.complianceDue} items due`,
             },

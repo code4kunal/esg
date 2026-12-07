@@ -1,7 +1,8 @@
 import { CalendarCheck } from "lucide-react";
+import type { FilterPeriod } from "@/lib/esg-filter";
 import { cn } from "@/lib/utils";
 import type { Site } from "@/lib/esg-sites";
-import { fyLabel, type MonthlyReport } from "@/lib/esg-reports";
+import type { MonthlyReport } from "@/lib/esg-reports";
 import { PanelCard } from "../primitives";
 import { CardHead, Muted } from "./chart-kit";
 
@@ -16,13 +17,13 @@ const CELL: Record<Cell, { label: string; cls: string }> = {
 
 /** Site × month data book status for the FY; an ended month opens in the Data portal. */
 export function DataCoverageGrid({
-  fy,
+  period,
   sites,
   data,
   loading,
   goto,
 }: {
-  fy: number;
+  period: FilterPeriod;
   sites: Site[];
   data: MonthlyReport | null;
   loading: boolean;
@@ -35,7 +36,7 @@ export function DataCoverageGrid({
     <PanelCard>
       <CardHead
         icon={CalendarCheck}
-        title={`Monthly data coverage · ${fyLabel(fy)}`}
+        title={`Monthly data coverage · ${period.label}`}
         onOpen={() => goto("portal")}
       />
       {!data ? (

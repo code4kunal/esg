@@ -6,19 +6,15 @@ import {
   ChevronRight,
   HardHat,
   MapPin,
+  Pencil,
   Plus,
   Search,
   Users,
+  X,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { toast } from "sonner";
 import {
   Select,
   SelectContent,
@@ -36,11 +32,14 @@ import {
   countStatuses,
   companiesInEsg,
   companyLabel,
+  companyTypeOf,
+  companyTypesOf,
   personName,
   type ComplianceStatus,
   type ComplianceView,
   type Site,
   type SiteStage,
+  type TeamRoleDef,
 } from "@/lib/esg-sites";
 import { EmptyState, PanelCard, useEsg } from "../primitives";
 import { Segmented } from "../Segmented";
@@ -48,6 +47,8 @@ import { ChecklistView, ProgressBar } from "./ChecklistView";
 import { ComplianceDrawer, useActor } from "./ComplianceDrawer";
 import { OnboardSiteWizard } from "./OnboardSiteWizard";
 import { LifecycleReportsCard } from "./LifecycleReportsCard";
+import { AddDocumentDialog } from "./AddDocumentDialog";
+import { PersonPicker } from "./PersonPicker";
 
 type View = "sites" | "company";
 
@@ -69,7 +70,7 @@ export function SitesTab({ initialSiteId }: { initialSiteId?: string } = {}) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented<View>
-          ariaLabel="Sites and compliance view"
+          ariaLabel="Sites and legal view"
           value={view}
           onChange={(v) => {
             setView(v);
@@ -77,7 +78,7 @@ export function SitesTab({ initialSiteId }: { initialSiteId?: string } = {}) {
           }}
           options={[
             { key: "sites", label: "Sites" },
-            { key: "company", label: "Company compliances" },
+            { key: "company", label: "Company legal items" },
           ]}
         />
         {view === "sites" && actor.canAddSite && (
@@ -334,7 +335,7 @@ function SiteList({ onSelect, onAdd }: { onSelect: (id: string) => void; onAdd?:
         <EmptyState
           icon={Building2}
           title="No sites in ESG yet"
-          hint="Add a site from SiteOps — its compliance checklist is created automatically from Setup."
+          hint="Add a site from SiteOps — its legal checklist is created automatically from Setup."
         />
         {onAdd && (
           <div className="flex justify-center pb-8">
@@ -556,7 +557,7 @@ function StatusTiles({
         <div className="num text-[18px] font-semibold">
           {views.filter((v) => v.status !== "na").length}
         </div>
-        <div className="text-[11.5px] text-muted-foreground">All compliances</div>
+        <div className="text-[11.5px] text-muted-foreground">All legal items</div>
       </button>
       {ROW_FILTERS.map((f) => {
         const n = views.filter((v) => f.match(v.status)).length;
@@ -598,6 +599,108 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
+/**
+ * The site team under the site header. "Edit team" lets someone with
+ * site.edit change who holds each role after onboarding; the checklist rows
+ * that person held through the role move to the new person (backend).
+ */
+function SiteTeam({ site }: { site: Site }) {
+  const { sites, access } = useEsg();
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const canEdit = access.can("site.edit");
+  const roles = allTeamRoles(sites.state).filter((r) => r.active || site.team[r.key]);
+  const nameOf = (r: TeamRoleDef) => site.teamNames?.[r.key] || personName(site.team[r.key]);
+
+  const save = (r: TeamRoleDef, person: { id: string; name: string } | null) => {
+    setBusy(r.key);
+    sites
+      .setSiteTeamMember(site.id, r.key, person)
+      .catch(() => {})
+      .finally(() => setBusy(null));
+  };
+
+  return (
+    <div className="border-t border-border/50 px-5 py-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[12px] font-medium">
+          <Users className="h-3.5 w-3.5 text-primary" aria-hidden /> Site team
+        </div>
+        {canEdit && (
+          <Button
+            variant={editing ? "secondary" : "ghost"}
+            size="sm"
+            className="h-7 px-2 text-[12px]"
+            onClick={() => setEditing((v) => !v)}
+            disabled={busy !== null}
+          >
+            {editing ? (
+              "Done"
+            ) : (
+              <>
+                <Pencil className="mr-1.5 h-3.5 w-3.5" aria-hidden /> Edit team
+              </>
+            )}
+          </Button>
+        )}
+      </div>
+      {editing && (
+        <p className="mb-2.5 text-[11.5px] text-muted-foreground">
+          Pick a new person for a role. The legal items the previous person owned through that role
+          move to the new person; owners you changed by hand on a legal item stay as they are.
+        </p>
+      )}
+      <dl
+        className={cn(
+          "grid gap-x-6 gap-y-2",
+          editing
+            ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+            : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5",
+        )}
+      >
+        {roles.map((r) =>
+          editing && r.active ? (
+            <div key={r.key} className="min-w-0">
+              <dt className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
+                <label htmlFor={`team-${r.key}`}>
+                  {r.label}
+                  {(r.required || r.system) && <span className="text-destructive"> *</span>}
+                </label>
+                {!r.required && !r.system && site.team[r.key] && (
+                  <button
+                    type="button"
+                    onClick={() => save(r, null)}
+                    disabled={busy !== null}
+                    className="flex h-5 w-5 items-center justify-center rounded hover:bg-destructive/10 hover:text-destructive"
+                    aria-label={`Remove ${r.label} from this site's team`}
+                    title="Remove from the team"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </dt>
+              <dd className={cn(busy === r.key && "pointer-events-none opacity-60")}>
+                <PersonPicker
+                  id={`team-${r.key}`}
+                  siteopsSiteId={site.siteopsId}
+                  value={site.team[r.key]}
+                  valueName={nameOf(r)}
+                  placeholder="Nobody yet — select person"
+                  onChange={(p) => save(r, { id: p.id, name: p.name })}
+                />
+              </dd>
+            </div>
+          ) : (
+            <Fact key={r.key} label={r.label}>
+              {nameOf(r) || "—"}
+            </Fact>
+          ),
+        )}
+      </dl>
+    </div>
+  );
+}
+
 function SiteDetail({
   site,
   onBack,
@@ -614,14 +717,9 @@ function SiteDetail({
   const health = healthOf(counts);
   const [filter, setFilter] = useState<RowFilter>("all");
   const [adding, setAdding] = useState(false);
-
-  const addable = useMemo(
-    () =>
-      sites.state.items.filter(
-        (i) => i.active && i.scope === "site" && !views.some((v) => v.item.id === i.id),
-      ),
-    [sites.state.items, views],
-  );
+  const have = useMemo(() => new Set(views.map((v) => v.item.id)), [views]);
+  const legal = views.filter((v) => !v.item.reference);
+  const reference = views.filter((v) => v.item.reference);
 
   return (
     <div className="space-y-4">
@@ -677,38 +775,25 @@ function SiteDetail({
               className="mt-2"
             />
             <div className="mt-1.5 text-[12px] text-muted-foreground">
-              {counts.done} of {counts.total} compliances in order
+              {counts.done} of {counts.total} legal items in order
             </div>
           </div>
         </div>
-        <div className="border-t border-border/50 px-5 py-3">
-          <div className="mb-2 flex items-center gap-1.5 text-[12px] font-medium">
-            <Users className="h-3.5 w-3.5 text-primary" aria-hidden /> Site team
-          </div>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3 lg:grid-cols-5">
-            {allTeamRoles(sites.state)
-              .filter((r) => r.active || site.team[r.key])
-              .map((r) => (
-                <Fact key={r.key} label={r.label}>
-                  {site.teamNames?.[r.key] || personName(site.team[r.key]) || "—"}
-                </Fact>
-              ))}
-          </dl>
-        </div>
+        <SiteTeam site={site} />
       </PanelCard>
 
       <LifecycleReportsCard site={site} />
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="text-[15px] font-semibold tracking-tight">Compliance checklist</h3>
+          <h3 className="text-[15px] font-semibold tracking-tight">Legal checklist</h3>
           <p className="text-[12px] text-muted-foreground">
             Click a row to upload a document, see its history or mark it not applicable.
           </p>
         </div>
-        {actor.canUpload && addable.length > 0 && (
+        {actor.canUpload && (
           <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
-            <Plus className="mr-1.5 h-3.5 w-3.5" /> Add a compliance to this site
+            <Plus className="mr-1.5 h-3.5 w-3.5" /> Add a document to this site
           </Button>
         )}
       </div>
@@ -716,69 +801,93 @@ function SiteDetail({
       <StatusTiles views={views} value={filter} onChange={setFilter} />
 
       <ChecklistView
-        views={filterViews(views, filter)}
+        views={filterViews(legal, filter)}
         state={sites.state}
         onOpen={onOpen}
         showProgress={filter === "all"}
-        emptyTitle={filter === "all" ? "No compliances on this checklist" : "Nothing here"}
+        emptyTitle={filter === "all" ? "No legal items on this checklist" : "Nothing here"}
         emptyHint={
           filter === "all"
-            ? "Add compliances in Setup, or add one to this site."
-            : "No compliance has this status right now."
+            ? "Add legal items in Setup, or add one to this site."
+            : "No legal item has this status right now."
         }
       />
 
-      <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-[480px]">
-          <DialogHeader>
-            <DialogTitle>Add a compliance to {site.name}</DialogTitle>
-            <DialogDescription>
-              For something only this site needs. To add it to every site of a type, edit the
-              compliance list in Setup instead.
-            </DialogDescription>
-          </DialogHeader>
-          <ul className="divide-y divide-border/40 rounded-lg border border-border/60">
-            {addable.map((it) => (
-              <li
-                key={it.id}
-                className="flex items-center justify-between gap-3 px-3 py-2 text-[12.5px]"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate">{it.name}</span>
-                  <span className="block truncate text-[11.5px] text-muted-foreground">
-                    {it.authority}
-                  </span>
-                </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 shrink-0"
-                  onClick={() => {
-                    sites
-                      .addManualItem(site.id, it.id)
-                      .then(() => setAdding(false))
-                      .catch(() => {});
-                  }}
-                >
-                  Add
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </DialogContent>
-      </Dialog>
+      <RelevantDocuments
+        views={filterViews(reference, filter)}
+        all={reference.length}
+        onOpen={onOpen}
+        holder="site"
+      />
+
+      <AddDocumentDialog
+        open={adding}
+        onOpenChange={setAdding}
+        holder={{ siteId: site.id }}
+        holderName={site.name}
+        have={have}
+      />
+    </div>
+  );
+}
+
+/**
+ * "Relevant documents": reference papers kept on file that never expire
+ * (MoA / AoA, incorporation, PAN, GST, lease deed…). Same rows and drawer as
+ * the legal checklist, listed on their own so they don't crowd out renewals.
+ */
+function RelevantDocuments({
+  views,
+  all,
+  onOpen,
+  holder,
+}: {
+  views: ComplianceView[];
+  all: number;
+  onOpen: (id: string) => void;
+  holder: "site" | "company";
+}) {
+  const { sites } = useEsg();
+  if (all === 0) return null;
+  return (
+    <div className="space-y-2">
+      <div>
+        <h3 className="text-[15px] font-semibold tracking-tight">Relevant documents</h3>
+        <p className="text-[12px] text-muted-foreground">
+          Reference papers this {holder} keeps on file — no expiry, no renewal. Upload once; open a
+          row to replace it or mark it not applicable.
+        </p>
+      </div>
+      <ChecklistView
+        views={views}
+        state={sites.state}
+        onOpen={onOpen}
+        showProgress={false}
+        emptyTitle="Nothing here"
+        emptyHint="No relevant document has this status right now."
+      />
     </div>
   );
 }
 
 function CompanyCompliances({ onOpen }: { onOpen: (id: string) => void }) {
-  const { sites } = useEsg();
+  const { sites, access } = useEsg();
   // Holders come from SiteOps: the organisation (Group) and each company with an ESG site.
   const companies = companiesInEsg(sites.state);
   const [picked, setPicked] = useState<string | null>(null);
   const [filter, setFilter] = useState<RowFilter>("all");
+  const [adding, setAdding] = useState(false);
+  const [savingType, setSavingType] = useState(false);
   const entityId = picked && companies.some((c) => c.id === picked) ? picked : companies[0]?.id;
   const views = entityId ? sites.companyViews(entityId) : [];
+  const have = new Set(views.map((v) => v.item.id));
+  const legal = views.filter((v) => !v.item.reference);
+  const reference = views.filter((v) => v.item.reference);
+  // Company rows are shared by all its sites: changed only with access to all sites.
+  const canEdit = access.can("site.edit");
+  const typeId = entityId ? companyTypeOf(sites.state, entityId) : undefined;
+  const types = companyTypesOf(sites.state).filter((t) => t.active || t.id === typeId);
+  const companyName = companies.find((c) => c.id === entityId)?.name ?? "";
 
   if (!entityId) {
     return (
@@ -795,7 +904,7 @@ function CompanyCompliances({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-[15px] font-semibold tracking-tight">Company compliances</h3>
+        <h3 className="text-[15px] font-semibold tracking-tight">Company legal items</h3>
         <p className="text-[12px] text-muted-foreground">
           Papers held once by each legal company rather than by a site — incorporation, MOA/AOA, ROC
           filings. The Group is the parent company in SiteOps.
@@ -810,18 +919,67 @@ function CompanyCompliances({ onOpen }: { onOpen: (id: string) => void }) {
         }}
         options={companies.map((c) => ({ key: c.id, label: c.name }))}
       />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-1">
+          <label htmlFor="company-type" className="block text-[11px] text-muted-foreground">
+            Company type — decides which company documents it gets
+          </label>
+          <select
+            id="company-type"
+            value={typeId ?? ""}
+            disabled={!canEdit || savingType}
+            onChange={(e) => {
+              setSavingType(true);
+              sites
+                .setCompanyType(entityId, e.target.value)
+                .then(() =>
+                  toast.success(
+                    `${companyName} is now ${types.find((t) => t.id === e.target.value)?.label}`,
+                  ),
+                )
+                .catch(() => {})
+                .finally(() => setSavingType(false));
+            }}
+            className="h-8 min-w-[240px] rounded-md border border-input bg-background px-2 text-[12.5px]"
+          >
+            {types.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {canEdit && (
+          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+            <Plus className="mr-1.5 h-3.5 w-3.5" /> Add a document to this company
+          </Button>
+        )}
+      </div>
       <StatusTiles views={views} value={filter} onChange={setFilter} />
       <ChecklistView
-        views={filterViews(views, filter)}
+        views={filterViews(legal, filter)}
         state={sites.state}
         onOpen={onOpen}
         showProgress={filter === "all"}
-        emptyTitle={filter === "all" ? "No company compliances yet" : "Nothing here"}
+        emptyTitle={filter === "all" ? "No company legal items yet" : "Nothing here"}
         emptyHint={
           filter === "all"
-            ? "Add compliances held by the company in Setup → Compliance list."
-            : "No compliance has this status right now."
+            ? "Add legal items held by the company in Setup → Legal list."
+            : "No legal item has this status right now."
         }
+      />
+      <RelevantDocuments
+        views={filterViews(reference, filter)}
+        all={reference.length}
+        onOpen={onOpen}
+        holder="company"
+      />
+      <AddDocumentDialog
+        open={adding}
+        onOpenChange={setAdding}
+        holder={{ entityId }}
+        holderName={companyName}
+        have={have}
       />
     </div>
   );

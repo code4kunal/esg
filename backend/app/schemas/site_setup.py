@@ -107,11 +107,22 @@ class ItemIn(CamelModel):
     # None = the category's branch.
     branch: Branch | None = None
     compliance_type: ComplianceType = "permit"
+    # Company items: the company types it applies to; empty = all companies.
+    company_type_ids: list[uuid.UUID] = []
+    # A reference document ("Relevant documents"): no expiry, no renewal.
+    reference: bool = False
+    # Not stored: also add the item to existing sites / companies that match
+    # now (False = only sites and companies onboarded from now on).
+    push_to_existing: bool = True
 
     @model_validator(mode="after")
     def _shape(self):
         if self.scope == "company":
             self.site_type_ids = []  # company items are not mapped to site types
+        else:
+            self.company_type_ids = []  # site items are not mapped to company types
+        if self.reference:
+            self.has_expiry = False
         if not self.has_expiry:
             self.validity_months = None
         return self
@@ -119,6 +130,66 @@ class ItemIn(CamelModel):
 
 class ItemActivePatch(CamelModel):
     active: bool
+    # On switching an item back on: also add it to existing matching holders.
+    push_to_existing: bool = True
+
+
+# ----------------------------- company documents ----------------------------
+
+
+class CompanyTypeIn(CamelModel):
+    label: str = NonBlank
+    description: str = ""
+    active: bool = True
+
+
+class CompanyTypePatch(CamelModel):
+    label: str | None = Field(default=None, min_length=1, max_length=300)
+    description: str | None = None
+    sort: int | None = None
+    active: bool | None = None
+
+
+class CompanyProfilePatch(CamelModel):
+    """A company's type (entity = SiteOps company id or 'org:<id>')."""
+
+    entity_id: str = NonBlank
+    company_type_id: uuid.UUID
+
+
+class CompanyManualItemIn(CamelModel):
+    """Add a company-level library item to one company (outside its rules)."""
+
+    entity_id: str = NonBlank
+    item_id: uuid.UUID
+
+
+class CustomItemIn(CamelModel):
+    """A one-off document for exactly one site or one company; it is not added
+    to the Setup library and no other holder gets it."""
+
+    site_id: uuid.UUID | None = None
+    entity_id: str | None = Field(default=None, min_length=1, max_length=300)
+    subcategory_id: uuid.UUID
+    name: str = NonBlank
+    authority: str = ""
+    has_expiry: bool = True
+    validity_months: int | None = Field(default=None, gt=0, le=600)
+    lead_days: int = Field(default=90, ge=0, le=3650)
+    owner_role: TeamRole = "esg"
+    doc_required: bool = True
+    reference: bool = False
+    compliance_type: ComplianceType = "permit"
+
+    @model_validator(mode="after")
+    def _shape(self):
+        if (self.site_id is None) == (self.entity_id is None):
+            raise ValueError("give exactly one of siteId or entityId")
+        if self.reference:
+            self.has_expiry = False
+        if not self.has_expiry:
+            self.validity_months = None
+        return self
 
 
 # -------------------------------- sites -----------------------------------
@@ -170,6 +241,14 @@ class OnboardSiteIn(CamelModel):
 class SiteStagePatch(CamelModel):
     stage: SiteStage
     cod_date: date | None = None
+
+
+class SiteTeamPatch(CamelModel):
+    """Change who holds one role in a site's team. member None = nobody (only
+    for a role that is not required)."""
+
+    role: TeamRole
+    member: TeamMember | None = None
 
 
 class NotApplicableIn(CamelModel):
