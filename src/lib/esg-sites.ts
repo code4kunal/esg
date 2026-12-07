@@ -72,7 +72,7 @@ export const branchLabel = (b: Branch) => BRANCHES.find((x) => x.key === b)?.lab
 
 export const COMPLIANCE_TYPES: { key: ComplianceType; label: string }[] = [
   { key: "permit", label: "Permit / licence" },
-  { key: "compliance", label: "Compliance / certification" },
+  { key: "compliance", label: "Legal / certification" },
   { key: "monitoring", label: "Monitoring / periodic return" },
 ];
 export const complianceTypeLabel = (t?: ComplianceType) =>
@@ -179,6 +179,58 @@ export type ComplianceItem = {
   active: boolean;
   /** Overrides the category's branch (e.g. ISO 14001 → Environment). */
   branch?: Branch | null;
+  complianceType?: ComplianceType;
+  /** Company items: the company types it applies to; empty / absent = all companies. */
+  companyTypeIds?: string[];
+  /** A reference document ("Relevant documents"): no expiry, no renewal. */
+  reference?: boolean;
+  /** Set on a custom one-off document: the one site it exists for. Not in the library. */
+  customSiteId?: string;
+  /** Set on a custom one-off document: the one company it exists for. Not in the library. */
+  customEntityId?: string;
+};
+
+/** Setup → Company types: which kind of company a company-level item applies to. */
+export type CompanyType = {
+  id: string;
+  key: string;
+  label: string;
+  description: string;
+  sort: number;
+  active: boolean;
+};
+
+/** The defaults (local sample mode, or before the API answers). Same keys as the backend. */
+export const DEFAULT_COMPANY_TYPES: CompanyType[] = [
+  {
+    id: "ct-operating",
+    key: "operating",
+    label: "Operating company / SPV",
+    description: "Runs projects and sites (default for every company)",
+    sort: 10,
+    active: true,
+  },
+  {
+    id: "ct-group",
+    key: "group",
+    label: "Holding / Group",
+    description: "The parent organisation above the operating companies",
+    sort: 20,
+    active: true,
+  },
+];
+
+/** A one-off document for one site or one company (not added to the library). */
+export type CustomItemDraft = {
+  subcategoryId: string;
+  name: string;
+  authority?: string;
+  hasExpiry: boolean;
+  validityMonths?: number;
+  leadDays?: number;
+  ownerRole: TeamRole;
+  docRequired?: boolean;
+  reference: boolean;
   complianceType?: ComplianceType;
 };
 
@@ -369,6 +421,10 @@ export type SitesState = {
   sites: Site[];
   siteCompliances: SiteCompliance[];
   documents: ComplianceDocument[];
+  /** Setup → Company types (API). Absent in local sample mode: DEFAULT_COMPANY_TYPES. */
+  companyTypes?: CompanyType[];
+  /** Company ref → company type id, for companies whose type was set by hand. */
+  companyProfiles?: Record<string, string>;
 };
 
 const STORAGE_KEY = "esg_sites_v2"; // v2: sites link to SiteOps (siteopsId)
@@ -735,6 +791,60 @@ export function companiesInEsg(state: Pick<SitesState, "sites">): { id: string; 
 export const personName = (id?: string) =>
   id ? (PEOPLE.find((p) => p.id === id)?.name ?? id) : "—";
 
+/** A custom one-off document (exists for one site or company, not in the library). */
+export const isCustomItem = (i: Pick<ComplianceItem, "customSiteId" | "customEntityId">) =>
+  !!(i.customSiteId || i.customEntityId);
+
+/** The Setup library: every item except custom one-off documents. */
+export const libraryItems = (items: ComplianceItem[]) => items.filter((i) => !isCustomItem(i));
+
+/** Every company type (active and switched off), in Setup order. */
+export const companyTypesOf = (s: Pick<SitesState, "companyTypes">): CompanyType[] =>
+  [...(s.companyTypes?.length ? s.companyTypes : DEFAULT_COMPANY_TYPES)].sort(
+    (a, b) => a.sort - b.sort || a.label.localeCompare(b.label),
+  );
+
+/**
+ * A company's type id: the one set by hand, else the default — 'group' for a
+ * SiteOps organisation ("org:…"), 'operating' for every other company.
+ * Same rule as the backend (_HOLDER_TYPE).
+ */
+export function companyTypeOf(
+  s: Pick<SitesState, "companyTypes" | "companyProfiles">,
+  holder: string,
+): string | undefined {
+  const set = s.companyProfiles?.[holder];
+  if (set) return set;
+  const key = holder.startsWith("org:") ? "group" : "operating";
+  return companyTypesOf(s).find((t) => t.key === key)?.id;
+}
+
+/** Does company item `it` apply to a company of type `typeId`? No types = all companies. */
+export const companyItemApplies = (it: ComplianceItem, typeId?: string) =>
+  !it.companyTypeIds?.length || (!!typeId && it.companyTypeIds.includes(typeId));
+
+/**
+ * A row the holder still has, but which the library rules no longer give it
+ * (the item was narrowed, or the site / company changed type). Rows are never
+ * removed on their own — documents are evidence — so these are flagged for
+ * someone to keep or mark not applicable. Added-by-hand and custom rows are
+ * exceptions on purpose and never flagged.
+ */
+export function outsideRules(
+  sc: SiteCompliance,
+  item: ComplianceItem,
+  state: Pick<SitesState, "sites" | "companyTypes" | "companyProfiles">,
+): boolean {
+  if (sc.applicability !== "applicable" || isCustomItem(item)) return false;
+  if (sc.siteId) {
+    const site = state.sites.find((x) => x.id === sc.siteId);
+    if (!site) return false;
+    const types = [site.siteTypeId, ...(site.alsoSiteTypeIds ?? [])];
+    return !item.siteTypeIds.some((t) => types.includes(t));
+  }
+  return !companyItemApplies(item, companyTypeOf(state, sc.entityId));
+}
+
 export function applicableItems(
   items: ComplianceItem[],
   siteTypeId: string,
@@ -742,7 +852,11 @@ export function applicableItems(
 ) {
   const types = [siteTypeId, ...alsoSiteTypeIds];
   return items.filter(
-    (i) => i.active && i.scope === "site" && i.siteTypeIds.some((t) => types.includes(t)),
+    (i) =>
+      i.active &&
+      i.scope === "site" &&
+      !isCustomItem(i) &&
+      i.siteTypeIds.some((t) => types.includes(t)),
   );
 }
 
@@ -777,8 +891,10 @@ function missingCompanyRows(
   const add: SiteCompliance[] = [];
   for (const [holder, team] of companyHolders(s)) {
     if (only && !only.has(holder)) continue;
+    const typeId = companyTypeOf(s, holder);
     for (const it of items) {
-      if (!it.active || it.scope !== "company") continue;
+      if (!it.active || it.scope !== "company" || isCustomItem(it)) continue;
+      if (!companyItemApplies(it, typeId)) continue;
       if (
         s.siteCompliances.some((sc) => !sc.siteId && sc.entityId === holder && sc.itemId === it.id)
       )
@@ -878,6 +994,17 @@ function buildSeed(): SitesState {
 
 /* --------------------------------- derive --------------------------------- */
 
+/** "YYYY-MM-DD" plus whole months (end of month clamps, e.g. Jan 31 + 1 → Feb 28). */
+function addMonthsIso(iso: string, months: number): string {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + months, 1));
+  const last = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  target.setUTCDate(Math.min(d, last));
+  return target.toISOString().slice(0, 10);
+}
+
 export function deriveView(sc: SiteCompliance, state: SitesState): ComplianceView | null {
   const item = state.items.find((i) => i.id === sc.itemId);
   if (!item) return null;
@@ -886,11 +1013,23 @@ export function deriveView(sc: SiteCompliance, state: SitesState): ComplianceVie
     .sort((a, b) => b.version - a.version);
   const live = versions.filter((d) => !d.withdrawn);
   const latest = live[0];
-  // Only a certificate puts an expiring item in force — a verified fee receipt or
-  // acknowledgement proves a renewal is under way, not that the permit is valid.
-  const effective = live.find(
-    (d) => d.reviewStatus === "verified" && (d.docType === "certificate" || !item.hasExpiry),
+  // For a PERMIT only a certificate puts an expiring item in force — a verified
+  // fee receipt or acknowledgement proves a renewal is under way, not that the
+  // licence is valid. For certifications / audits and periodic returns the
+  // verified document itself is the proof (the Form 4 acknowledgement, the ISO
+  // audit report), so any verified document counts.
+  const permitRule = (item.complianceType ?? "permit") === "permit";
+  const inForce = live.find(
+    (d) =>
+      d.reviewStatus === "verified" &&
+      (d.docType === "certificate" || !item.hasExpiry || !permitRule),
   );
+  // No expiry date on the document → it runs for the item's validity from the
+  // document date (e.g. an annual return is good for 12 months).
+  const effective =
+    inForce && item.hasExpiry && !inForce.expiryDate && item.validityMonths && inForce.issueDate
+      ? { ...inForce, expiryDate: addMonthsIso(inForce.issueDate, item.validityMonths) }
+      : inForce;
   const site = sc.siteId ? state.sites.find((s) => s.id === sc.siteId) : undefined;
 
   let status: ComplianceStatus;
@@ -1008,7 +1147,13 @@ export function countStatuses(views: ComplianceView[]): StatusCounts {
 /* ---------------------------------- hook ---------------------------------- */
 
 export type SiteDraft = Omit<Site, "id" | "onboardedOn" | "active">;
-export type ItemDraft = Omit<ComplianceItem, "id" | "active">;
+export type ItemDraft = Omit<ComplianceItem, "id" | "active" | "customSiteId" | "customEntityId">;
+export type SaveItemInput = ItemDraft & {
+  id?: string;
+  active?: boolean;
+  /** Also add to existing matching sites / companies now (default true). */
+  pushToExisting?: boolean;
+};
 export type UploadDraft = {
   docType: DocType;
   fileName: string;
@@ -1056,14 +1201,40 @@ export interface SitesWorkflow {
     name: string;
     active?: boolean;
   }) => Promise<void>;
-  saveItem: (i: ItemDraft & { id?: string; active?: boolean }) => Promise<{ pushed: number }>;
-  setItemActive: (id: string, active: boolean) => Promise<void>;
+  /** pushToExisting (default true): also add the item to existing matching
+   * sites / companies now; false = only to those onboarded from now on. */
+  saveItem: (i: SaveItemInput) => Promise<{ pushed: number }>;
+  setItemActive: (id: string, active: boolean, pushToExisting?: boolean) => Promise<void>;
+  // company documents
+  /** Setup → Company types: add (no id) or change one. */
+  saveCompanyType: (t: {
+    id?: string;
+    label: string;
+    description?: string;
+    active?: boolean;
+  }) => Promise<void>;
+  /** Set a company's type; items for that type are added to it now. */
+  setCompanyType: (entityId: string, typeId: string) => Promise<void>;
+  /** Add a company-level library item to one company, outside its rules. */
+  addCompanyItem: (entityId: string, itemId: string) => Promise<void>;
+  /** A one-off document for one site or one company (not in the library). */
+  addCustomItem: (
+    holder: { siteId?: string; entityId?: string },
+    d: CustomItemDraft,
+  ) => Promise<void>;
   // sites
   onboardSite: (
     draft: SiteDraft,
     opts: { naReasons: Record<string, string>; extraItemIds: string[] },
   ) => Promise<Site>;
   setSiteStage: (siteId: string, stage: SiteStage) => Promise<void>;
+  /** Change who holds a role in the site team; null empties an optional role.
+   * Their checklist rows move with the role (hand-picked owners stay). */
+  setSiteTeamMember: (
+    siteId: string,
+    role: TeamRole,
+    person: { id: string; name: string } | null,
+  ) => Promise<void>;
   // checklist rows
   markNotApplicable: (scId: string, reason: string) => Promise<void>;
   markApplicable: (scId: string) => Promise<void>;
@@ -1263,10 +1434,12 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
     s: SitesState,
     it: ComplianceItem,
   ): { next: SiteCompliance[]; pushed: number } => {
-    if (!it.active) return { next: s.siteCompliances, pushed: 0 };
+    if (!it.active || isCustomItem(it)) return { next: s.siteCompliances, pushed: 0 };
     const add: SiteCompliance[] = [];
     if (it.scope === "site") {
-      for (const site of s.sites.filter((x) => x.active && it.siteTypeIds.includes(x.siteTypeId))) {
+      const fits = (x: Site) =>
+        [x.siteTypeId, ...(x.alsoSiteTypeIds ?? [])].some((t) => it.siteTypeIds.includes(t));
+      for (const site of s.sites.filter((x) => x.active && fits(x))) {
         if (s.siteCompliances.some((sc) => sc.siteId === site.id && sc.itemId === it.id)) continue;
         add.push({
           id: newId("sc"),
@@ -1284,16 +1457,24 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
   };
 
   const saveItem = useCallback(
-    async (i: ItemDraft & { id?: string; active?: boolean }) => {
+    async ({ pushToExisting = true, ...i }: SaveItemInput) => {
       const s = state;
       const existing = i.id ? s.items.find((x) => x.id === i.id) : undefined;
+      const shaped = {
+        ...i,
+        hasExpiry: i.reference ? false : i.hasExpiry,
+        validityMonths: i.reference || !i.hasExpiry ? undefined : i.validityMonths,
+        companyTypeIds: i.scope === "company" ? (i.companyTypeIds ?? []) : [],
+      };
       const saved: ComplianceItem = existing
-        ? { ...existing, ...i, id: existing.id, active: i.active ?? existing.active }
-        : { ...i, id: newId("it"), active: i.active ?? true };
+        ? { ...existing, ...shaped, id: existing.id, active: i.active ?? existing.active }
+        : { ...shaped, id: newId("it"), active: i.active ?? true };
       const items = existing
         ? s.items.map((x) => (x.id === saved.id ? saved : x))
         : [...s.items, saved];
-      const r = pushItem({ ...s, items }, saved);
+      const r = pushToExisting
+        ? pushItem({ ...s, items }, saved)
+        : { next: s.siteCompliances, pushed: 0 };
       setState({ ...s, items, siteCompliances: r.next });
       return { pushed: r.pushed };
     },
@@ -1301,14 +1482,138 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
   );
 
   // Deactivating hides the item from new sites; existing rows and their documents stay.
-  const setItemActive = useCallback(async (id: string, active: boolean) => {
+  const setItemActive = useCallback(async (id: string, active: boolean, pushToExisting = true) => {
     setState((s) => {
       const items = s.items.map((x) => (x.id === id ? { ...x, active } : x));
-      if (!active) return { ...s, items };
+      if (!active || !pushToExisting) return { ...s, items };
       const it = items.find((x) => x.id === id)!;
       return { ...s, items, siteCompliances: pushItem({ ...s, items }, it).next };
     });
   }, []);
+
+  const saveCompanyType = useCallback(
+    async (t: { id?: string; label: string; description?: string; active?: boolean }) => {
+      setState((s) => {
+        const types = companyTypesOf(s);
+        if (t.id)
+          return {
+            ...s,
+            companyTypes: types.map((x) =>
+              x.id === t.id
+                ? {
+                    ...x,
+                    label: t.label,
+                    description: t.description ?? x.description,
+                    active: t.active ?? x.active,
+                  }
+                : x,
+            ),
+          };
+        const key = slug(t.label).replace(/-/g, "_") || newId("type");
+        return {
+          ...s,
+          companyTypes: [
+            ...types,
+            {
+              id: newId("ct"),
+              key,
+              label: t.label,
+              description: t.description ?? "",
+              sort: Math.max(0, ...types.map((x) => x.sort)) + 10,
+              active: t.active ?? true,
+            },
+          ],
+        };
+      });
+    },
+    [],
+  );
+
+  const setCompanyType = useCallback(async (entityId: string, typeId: string) => {
+    setState((s) => {
+      const next = { ...s, companyProfiles: { ...s.companyProfiles, [entityId]: typeId } };
+      return {
+        ...next,
+        siteCompliances: [
+          ...next.siteCompliances,
+          ...missingCompanyRows(next, next.items, new Set([entityId])),
+        ],
+      };
+    });
+  }, []);
+
+  const addCompanyItem = useCallback(async (entityId: string, itemId: string) => {
+    setState((s) => {
+      const it = s.items.find((x) => x.id === itemId);
+      const team = companyHolders(s).get(entityId);
+      if (
+        !it ||
+        !team ||
+        s.siteCompliances.some((x) => !x.siteId && x.entityId === entityId && x.itemId === itemId)
+      )
+        return s;
+      return {
+        ...s,
+        siteCompliances: [
+          ...s.siteCompliances,
+          {
+            id: newId("sc"),
+            itemId,
+            entityId,
+            applicability: "added_manually",
+            ownerId: team[it.ownerRole] ?? team.esg ?? "sunil",
+          },
+        ],
+      };
+    });
+  }, []);
+
+  const addCustomItem = useCallback(
+    async (holder: { siteId?: string; entityId?: string }, d: CustomItemDraft) => {
+      setState((s) => {
+        const site = holder.siteId ? s.sites.find((x) => x.id === holder.siteId) : undefined;
+        const team = site ? site.team : companyHolders(s).get(holder.entityId ?? "");
+        const entityId = site ? site.entityId : holder.entityId;
+        if (!team || !entityId) return s;
+        const it: ComplianceItem = {
+          id: newId("it"),
+          subcategoryId: d.subcategoryId,
+          name: d.name.trim(),
+          authority: d.authority ?? "",
+          scope: site ? "site" : "company",
+          siteTypeIds: [],
+          requiredFrom: "onboarding",
+          hasExpiry: d.reference ? false : d.hasExpiry,
+          validityMonths: d.reference || !d.hasExpiry ? undefined : d.validityMonths,
+          leadDays: d.leadDays ?? 90,
+          ownerRole: d.ownerRole,
+          docRequired: d.docRequired ?? true,
+          mandatory: true,
+          active: true,
+          complianceType: d.complianceType ?? "permit",
+          reference: d.reference,
+          customSiteId: site?.id,
+          customEntityId: site ? undefined : entityId,
+        };
+        return {
+          ...s,
+          items: [...s.items, it],
+          siteCompliances: [
+            ...s.siteCompliances,
+            {
+              id: newId("sc"),
+              itemId: it.id,
+              siteId: site?.id,
+              entityId,
+              applicability: "added_manually",
+              ownerId: team[it.ownerRole] ?? team.esg ?? "priya",
+            },
+          ],
+        };
+      });
+    },
+    [],
+  );
 
   const onboardSite = useCallback(
     async (
@@ -1367,6 +1672,40 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
   const setSiteStage = useCallback(async (siteId: string, stage: SiteStage) => {
     setState((s) => ({ ...s, sites: s.sites.map((x) => (x.id === siteId ? { ...x, stage } : x)) }));
   }, []);
+
+  const setSiteTeamMember = useCallback(
+    async (siteId: string, role: TeamRole, person: { id: string; name: string } | null) => {
+      setState((s) => {
+        const site = s.sites.find((x) => x.id === siteId);
+        if (!site) return s;
+        const oldTeam = site.team;
+        const team = { ...oldTeam };
+        const teamNames = { ...site.teamNames };
+        if (person) {
+          team[role] = person.id;
+          teamNames[role] = person.name;
+        } else {
+          delete team[role];
+          delete teamNames[role];
+        }
+        const ownerRole = (itemId: string) => s.items.find((i) => i.id === itemId)?.ownerRole;
+        return {
+          ...s,
+          sites: s.sites.map((x) => (x.id === siteId ? { ...x, team, teamNames } : x)),
+          siteCompliances: s.siteCompliances.map((sc) => {
+            if (sc.siteId !== siteId) return sc;
+            const r = ownerRole(sc.itemId);
+            if (!r) return sc;
+            // Only rows that still follow the old team move (hand-picked owners stay).
+            if (sc.ownerId !== (oldTeam[r] ?? oldTeam.esg)) return sc;
+            const ownerId = team[r] ?? team.esg;
+            return ownerId ? { ...sc, ownerId } : sc;
+          }),
+        };
+      });
+    },
+    [],
+  );
 
   const patchSc = (id: string, patch: Partial<SiteCompliance>) =>
     setState((s) => ({
@@ -1480,8 +1819,13 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
       saveSubcategory,
       saveItem,
       setItemActive,
+      saveCompanyType,
+      setCompanyType,
+      addCompanyItem,
+      addCustomItem,
       onboardSite,
       setSiteStage,
+      setSiteTeamMember,
       markNotApplicable,
       markApplicable,
       addManualItem,
@@ -1505,8 +1849,13 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
       saveSubcategory,
       saveItem,
       setItemActive,
+      saveCompanyType,
+      setCompanyType,
+      addCompanyItem,
+      addCustomItem,
       onboardSite,
       setSiteStage,
+      setSiteTeamMember,
       markNotApplicable,
       markApplicable,
       addManualItem,

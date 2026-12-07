@@ -73,7 +73,7 @@ const VERB: Record<string, string> = {
 };
 
 export function HomeTab() {
-  const { sites, goto: rawGoto, filter, scopedSites, investor } = useEsg();
+  const { sites, goto: rawGoto, filter, scopedSites, investor, timeframe } = useEsg();
   // investor view: a presentation, so nothing on the page navigates away
   const inv = investor !== null;
   const goto: typeof rawGoto = (...args) => {
@@ -105,7 +105,7 @@ export function HomeTab() {
     [actions.actions, scopeIds],
   );
   const monthly = useHomeMonthly(
-    filter.fy,
+    timeframe,
     isFiltered(filter) || inv ? scopedSites.map((s) => s.id) : [],
     scopedSites.length === 0,
     inv, // investors see approved months only
@@ -122,7 +122,7 @@ export function HomeTab() {
     }
     return out;
   }, [monthly.data]);
-  const insights = useHomeInsights(filter.fy, activeSites, inv ? approvedMonths : null);
+  const insights = useHomeInsights(timeframe, activeSites, inv ? approvedMonths : null);
   // every checklist item in scope: the sites' own and their companies'
   const scopedViews = useMemo(
     () => [
@@ -291,8 +291,8 @@ export function HomeTab() {
           </h2>
           <p className="text-[12px] text-muted-foreground">
             {investor
-              ? "Sites in this portfolio: lifecycle, compliance and environmental performance (approved data)."
-              : "Where every site stands today — compliance, lifecycle, risk and plan actions."}
+              ? "Sites in this portfolio: lifecycle, legal and environmental performance (approved data)."
+              : "Where every site stands today — legal, lifecycle, risk and plan actions."}
           </p>
         </div>
         <InvestorSwitch />
@@ -332,7 +332,7 @@ export function HomeTab() {
         <>
           {/* the investor-facing summary: impact chain + E / S / G */}
           <EsgAtAGlance
-            fy={filter.fy}
+            period={timeframe}
             monthly={monthly.data}
             insights={insights}
             investorName={investor?.name}
@@ -359,7 +359,7 @@ export function HomeTab() {
             />
             <Tile
               icon={ShieldCheck}
-              label="Compliance"
+              label="Legal"
               value={`${totals.pct}%`}
               hint={`${totals.done} of ${totals.total} due${totals.upcoming ? ` · ${totals.upcoming} later` : ""}`}
               bar={totals.pct}
@@ -548,13 +548,13 @@ export function HomeTab() {
           )}
 
           {/* FY figures (submitted data book months) */}
-          <HomeKpis fy={filter.fy} {...monthly} approvedOnly={inv} />
-          <ClimateImpactCard fy={filter.fy} insights={insights} approvedOnly={inv} />
-          <HomeTrendCharts fy={filter.fy} data={monthly.data} loading={monthly.loading} />
+          <HomeKpis period={timeframe} {...monthly} approvedOnly={inv} />
+          <ClimateImpactCard period={timeframe} insights={insights} approvedOnly={inv} />
+          <HomeTrendCharts period={timeframe} data={monthly.data} loading={monthly.loading} />
           {!inv && (
             <div className="grid gap-3 xl:grid-cols-2">
               <PeopleSafetyCard
-                fy={filter.fy}
+                period={timeframe}
                 insights={insights}
                 onOpen={() => goto("monitoring")}
               />
@@ -563,7 +563,7 @@ export function HomeTab() {
           )}
           {!inv && (
             <DataCoverageGrid
-              fy={filter.fy}
+              period={timeframe}
               sites={scopedSites}
               data={monthly.data}
               loading={monthly.loading}
@@ -588,7 +588,7 @@ export function HomeTab() {
                   <thead>
                     <tr className="border-b border-border/50 bg-muted/30 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
                       <th className="px-4 py-2 font-medium">Site</th>
-                      <th className="px-2 py-2 font-medium">Compliance</th>
+                      <th className="px-2 py-2 font-medium">Legal</th>
                       {!inv && <th className="px-2 py-2 text-right font-medium">Needs action</th>}
                       <th className="px-2 py-2 font-medium">Lifecycle</th>
                       <th className="px-2 py-2 font-medium">Risk</th>

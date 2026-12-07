@@ -34,6 +34,7 @@ import {
   type RequiredFrom,
   type SiteType,
   type TeamRole,
+  libraryItems,
 } from "@/lib/esg-sites";
 import { PanelCard, useEsg } from "../primitives";
 
@@ -77,7 +78,7 @@ export function SiteTypesPanel() {
             <Shapes className="h-4 w-4 text-primary" aria-hidden /> Site types
           </h3>
           <p className="text-[12px] text-muted-foreground">
-            Picked at onboarding. Decides which compliances a site gets.
+            Picked at onboarding. Decides which legal items a site gets.
           </p>
         </div>
         <Can perm="master.sitetype.edit">
@@ -92,7 +93,7 @@ export function SiteTypesPanel() {
       </div>
       <ul className="divide-y divide-border/40">
         {sites.state.siteTypes.map((t) => {
-          const n = sites.state.items.filter(
+          const n = libraryItems(sites.state.items).filter(
             (i) => i.active && i.scope === "site" && i.siteTypeIds.includes(t.id),
           ).length;
           const used = sitesUsing(t.id);
@@ -307,7 +308,7 @@ export function ComplianceLibraryPanel() {
     } catch {
       return; // the hook already showed the error; keep the dialog open
     }
-    toast.success("Compliance saved", {
+    toast.success("Legal item saved", {
       description: pushed
         ? `Added to ${pushed} existing ${pushed === 1 ? "checklist" : "checklists"} as missing.`
         : undefined,
@@ -327,10 +328,10 @@ export function ComplianceLibraryPanel() {
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 px-5 py-3.5">
         <div>
           <h3 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-            <Library className="h-4 w-4 text-primary" aria-hidden /> Compliance library
+            <Library className="h-4 w-4 text-primary" aria-hidden /> Legal library
           </h3>
           <p className="max-w-[640px] text-[12px] text-muted-foreground">
-            Category › sub-category › compliance. Each compliance says which site types it applies
+            Category › sub-category › legal item. Each legal item says which site types it applies
             to. Adding one here adds it to every matching site as missing. Deactivating hides it
             from new sites; uploaded documents are kept.
           </p>
@@ -357,7 +358,7 @@ export function ComplianceLibraryPanel() {
             const subs = state.subcategories
               .filter((s) => s.categoryId === c.id && (showInactive || s.active))
               .sort((a, b) => a.order - b.order);
-            const count = state.items.filter(
+            const count = libraryItems(state.items).filter(
               (i) => subs.some((s) => s.id === i.subcategoryId) && i.active,
             ).length;
             const isClosed = closed[c.id];
@@ -406,7 +407,7 @@ export function ComplianceLibraryPanel() {
                 </div>
                 {!isClosed &&
                   subs.map((s) => {
-                    const items = state.items
+                    const items = libraryItems(state.items)
                       .filter((i) => i.subcategoryId === s.id && (showInactive || i.active))
                       .sort((a, b) => a.name.localeCompare(b.name));
                     return (
@@ -421,7 +422,7 @@ export function ComplianceLibraryPanel() {
                             className="h-6 text-[11.5px]"
                             onClick={() => setItemEdit(blankItem(s.id))}
                           >
-                            <Plus className="mr-1 h-3 w-3" /> Compliance
+                            <Plus className="mr-1 h-3 w-3" /> Legal item
                           </Button>
                           <Button
                             size="icon"
@@ -443,7 +444,7 @@ export function ComplianceLibraryPanel() {
                         </div>
                         {items.length === 0 ? (
                           <div className="px-5 py-2 pl-11 text-[12px] text-muted-foreground">
-                            No compliances yet.
+                            No legal items yet.
                           </div>
                         ) : (
                           <div className="overflow-x-auto">
@@ -461,7 +462,7 @@ export function ComplianceLibraryPanel() {
                                         .setItemActive(i.id, a)
                                         .then(() =>
                                           toast(
-                                            a ? "Compliance activated" : "Compliance deactivated",
+                                            a ? "Legal item activated" : "Legal item deactivated",
                                             {
                                               description: a
                                                 ? undefined
@@ -487,8 +488,7 @@ export function ComplianceLibraryPanel() {
 
       <div className="flex items-center justify-between gap-3 border-t border-border/60 px-5 py-3 text-[11.5px] text-muted-foreground">
         <span>
-          Draft starting library. Applicability must be confirmed against the compliance team's
-          register.
+          Draft starting library. Applicability must be confirmed against the legal team's register.
         </span>
         {sites.source === "local" && (
           <Button
@@ -573,7 +573,7 @@ export function ComplianceLibraryPanel() {
       <Dialog open={!!itemEdit} onOpenChange={(o) => !o && setItemEdit(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
           <DialogHeader>
-            <DialogTitle>{itemEdit?.id ? "Edit compliance" : "Add compliance"}</DialogTitle>
+            <DialogTitle>{itemEdit?.id ? "Edit legal item" : "Add legal item"}</DialogTitle>
             <DialogDescription>
               {state.subcategories.find((s) => s.id === itemEdit?.subcategoryId)?.name}
             </DialogDescription>

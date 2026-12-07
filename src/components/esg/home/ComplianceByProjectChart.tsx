@@ -48,11 +48,11 @@ export function ComplianceByProjectChart({
     <PanelCard>
       <CardHead
         icon={ShieldCheck}
-        title={byProject ? "Compliance health by project" : "Compliance health by site"}
+        title={byProject ? "Legal health by project" : "Legal health by site"}
         onOpen={onOpen}
       />
       {empty ? (
-        <Muted>No compliance items on the checklists of these sites yet.</Muted>
+        <Muted>No legal items on the checklists of these sites yet.</Muted>
       ) : (
         <div className="px-4 py-3">
           <Legend items={HEALTH_BUCKETS} />

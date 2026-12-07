@@ -29,7 +29,8 @@ export const VIZ_CSS = `
 
 /* --------------------------------- filters -------------------------------- */
 
-export type Range = "all" | "12m" | `fy:${number}`;
+/** "all", the last 12 months, an FY, or a custom "range:YYYY-MM:YYYY-MM" (both ends included). */
+export type Range = "all" | "12m" | `fy:${number}` | `range:${string}:${string}`;
 export type Filters = {
   site: string; // "all" or site id
   vehicleType: "all" | "e_bus" | "e_truck";
@@ -52,6 +53,11 @@ export function inRange(period: string, range: Range, now = new Date()): boolean
     const d = new Date(now.getFullYear(), now.getMonth() - 12, 1);
     const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
     return period >= from;
+  }
+  if (range.startsWith("range:")) {
+    const [, from, to] = range.split(":");
+    const ym = period.slice(0, 7);
+    return ym >= from && ym <= to;
   }
   return fyOf(period) === Number(range.slice(3));
 }
@@ -93,6 +99,8 @@ export type EnvSummary = {
   diesel: number;
   co2Avoided: number;
   co2Emitted: number;
+  /** CO₂ emitted (Scope 2) − CO₂ avoided; negative = more avoided than emitted. */
+  netCo2Emitted: number;
   nox: number;
   so2: number;
   pm25: number;
@@ -177,6 +185,8 @@ export function envSummary(
     diesel: sum((m) => m.derived.dieselSavedLitres),
     co2Avoided: sum((m) => m.derived.co2AvoidedT),
     co2Emitted: sum((m) => m.derived.co2EmittedT),
+    // Net CO₂ emitted = Scope 2 emitted − avoided; negative = more avoided
+    netCo2Emitted: sum((m) => m.derived.netCo2EmittedT),
     nox: sum((m) => m.derived.noxKg),
     so2: sum((m) => m.derived.so2Kg),
     pm25: sum((m) => m.derived.pm25Kg),

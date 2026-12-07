@@ -33,7 +33,7 @@ type View = ReportKind | "monthly";
 
 const MONTHLY_META = {
   title: "Month-wise figures",
-  note: "The same figures the AMR and BRSR use, month by month from April to March with the FY total. Download it as Excel; the AMR and BRSR files themselves stay annual.",
+  note: "The same figures the AMR and BRSR use, month by month for the chosen FY or custom range, with the total. Download it as Excel; the AMR and BRSR files themselves stay annual.",
 };
 
 /**
@@ -43,9 +43,11 @@ const MONTHLY_META = {
  * the file by hand. Every download is logged.
  */
 export function AmrBrsrReportsTab() {
-  // FY and sites come from the ESG-wide filter bar above the tabs.
-  const { filter, scopedSites } = useEsg();
-  const fy = filter.fy;
+  // Period and sites come from the ESG-wide filter bar above the tabs. The AMR
+  // and BRSR are annual returns, so they use the FY (with a custom range: the
+  // FY of its first month); Month-wise follows the custom range itself.
+  const { filter, scopedSites, timeframe } = useEsg();
+  const fy = timeframe.fy;
   const narrowed = isFiltered(filter);
   const siteIds = useMemo(
     () => (narrowed ? scopedSites.map((s) => s.id) : []), // empty = all active sites
@@ -112,7 +114,7 @@ export function AmrBrsrReportsTab() {
     setDownloading(true);
     try {
       if (monthly) {
-        const file = await downloadMonthly(fy, siteIds);
+        const file = await downloadMonthly(timeframe, siteIds);
         toast.success("Month-wise figures downloaded", { description: file });
         return;
       }
@@ -169,6 +171,13 @@ export function AmrBrsrReportsTab() {
             {meta.template && <>Template: {meta.template}. </>}
             {meta.note}
           </p>
+          {timeframe.custom && !monthly && (
+            <p className="mt-1.5 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[12px]">
+              The {kind.toUpperCase()} is an annual report, so it uses <b>{fyLabel(fy)}</b> — the
+              financial year your custom range ({timeframe.label}) starts in. Switch to{" "}
+              <b>Month-wise</b> for figures over exactly that range.
+            </p>
+          )}
         </div>
       </PanelCard>
 
@@ -177,7 +186,7 @@ export function AmrBrsrReportsTab() {
           No active sites in the chosen project / sites. Change the filter above.
         </PanelCard>
       ) : monthly ? (
-        <MonthlyReportView fy={fy} siteIds={siteIds} />
+        <MonthlyReportView window={timeframe} siteIds={siteIds} />
       ) : error ? (
         <PanelCard className="p-4 text-[12.5px] text-destructive">{error}</PanelCard>
       ) : !preview || !values ? (

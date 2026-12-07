@@ -121,10 +121,10 @@ export function AlertsPanel() {
       ) : (
         <div className="space-y-6 px-5 py-5">
           <section className="space-y-3">
-            <h4 className="text-[13px] font-semibold">Compliance documents</h4>
+            <h4 className="text-[13px] font-semibold">Legal documents</h4>
             <p className="text-[12px] text-muted-foreground">
-              Renewal reminders start at each compliance's own lead days (set in the Compliance
-              list). An expired document is overdue from its expiry date.
+              Renewal reminders start at each legal item's own lead days (set in the Legal list). An
+              expired document is overdue from its expiry date.
             </p>
             <div className="grid gap-4 sm:grid-cols-3">
               {num(
@@ -148,20 +148,12 @@ export function AlertsPanel() {
 
           <section className="space-y-2">
             <h4 className="text-[13px] font-semibold">Review</h4>
-            <div className="flex items-start gap-3">
-              <Switch
-                id="al-block-self"
-                checked={draft.blockSelfApproval}
-                onCheckedChange={(v) => set("blockSelfApproval", v)}
-              />
-              <Label htmlFor="al-block-self" className="text-[12.5px] font-normal leading-snug">
-                <span className="font-medium">Block self-approval</span>
-                <span className="block text-[12px] text-muted-foreground">
-                  Off: whoever uploaded or submitted can also verify or approve it — shown as
-                  “self-approved”. Turn on once a second person reviews, so one person can’t approve
-                  their own work.
-                </span>
-              </Label>
+            <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-[12.5px] leading-snug">
+              <span className="font-medium">Maker-checker — always on</span>
+              <span className="block text-[12px] text-muted-foreground">
+                Whoever uploads a document or submits a month cannot verify or approve it — a second
+                person must. With two-step review on, the reviewer cannot also approve.
+              </span>
             </div>
             <div className="flex items-start gap-3">
               <Switch

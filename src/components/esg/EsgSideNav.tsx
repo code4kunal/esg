@@ -128,7 +128,7 @@ const ROLE_NAMES: Record<string, string> = {
   operations: "Data contributor",
   hr: "Data contributor",
   finance: "Data contributor",
-  legal: "Compliance / Legal",
+  legal: "Legal",
 };
 
 const STORE_KEY = "esg.sidenav.collapsed";

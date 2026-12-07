@@ -31,7 +31,7 @@ export type AlertSettings = {
   reviewSlaDays: number;
   monthlyDueDay: number;
   monthlyReminderDays: number;
-  /** Maker-checker: the uploader / submitter cannot verify / approve their own work. */
+  /** Maker-checker: always true — the backend enforces it since 2026-12-07. */
   blockSelfApproval: boolean;
   /** BRD two-step review of monthly data: Reviewer, then Approver. */
   twoStepReview?: boolean;
@@ -46,7 +46,7 @@ export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
   reviewSlaDays: 3,
   monthlyDueDay: 10,
   monthlyReminderDays: 5,
-  blockSelfApproval: false,
+  blockSelfApproval: true,
   twoStepReview: false,
   levels: [
     { daysOverdue: 1, escalateTo: "owner" },
@@ -101,7 +101,7 @@ export function useAlertSettings() {
       reviewSlaDays: next.reviewSlaDays,
       monthlyDueDay: next.monthlyDueDay,
       monthlyReminderDays: next.monthlyReminderDays,
-      blockSelfApproval: next.blockSelfApproval,
+      blockSelfApproval: true,
       twoStepReview: next.twoStepReview ?? false,
       levels: next.levels,
     };

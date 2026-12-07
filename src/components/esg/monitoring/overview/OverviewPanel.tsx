@@ -28,7 +28,8 @@ import {
   useProfiles,
 } from "@/lib/esg-site-monitoring";
 import { Segmented } from "../../Segmented";
-import { PanelCard } from "../../primitives";
+import { addMonth, rangeError, type FilterPeriod } from "@/lib/esg-filter";
+import { PanelCard, useEsg } from "../../primitives";
 import { ProjectDrawer } from "./ProjectDrawer";
 import {
   DEFAULT_FILTERS,
@@ -56,6 +57,9 @@ type Lens = "environment" | "social";
  * comparison, a month-by-site coverage grid and automatic data checks.
  * Sites come from the ESG filter bar (project / sites); no site picker here.
  */
+const rangeOfPeriod = (p: FilterPeriod): Filters["range"] =>
+  p.custom ? `range:${p.from}:${p.to}` : `fy:${p.fy}`;
+
 export function OverviewPanel({ sites }: { sites: Site[] }) {
   const book = useDataBook(null);
   const profiles = useProfiles();
@@ -63,12 +67,22 @@ export function OverviewPanel({ sites }: { sites: Site[] }) {
   const inspections = useInspections(null);
   const portal = usePortalHistory();
   const [lens, setLens] = useState<Lens>("environment");
-  const [f, setF] = useState<Filters>(DEFAULT_FILTERS);
+  // The timeframe starts from the ESG filter bar's period (FY or custom range)
+  // and follows it when it changes; it can still be changed here.
+  const { timeframe } = useEsg();
+  const [f, setF] = useState<Filters>(() => ({
+    ...DEFAULT_FILTERS,
+    range: rangeOfPeriod(timeframe),
+  }));
+  useEffect(() => {
+    setF((cur) => ({ ...cur, range: rangeOfPeriod(timeframe) }));
+  }, [timeframe]);
   const [unit, setUnit] = useState<"kWh" | "MWh">("kWh");
 
   const fys = useMemo(
-    () => [...new Set(book.months.map((m) => fyOf(m.period)))].sort((a, b) => b - a),
-    [book.months],
+    () =>
+      [...new Set([timeframe.fy, ...book.months.map((m) => fyOf(m.period))])].sort((a, b) => b - a),
+    [book.months, timeframe.fy],
   );
   const env = useMemo(
     () => envSummary(book.months, sites, profiles.bySite, f),
@@ -143,8 +157,19 @@ export function OverviewPanel({ sites }: { sites: Site[] }) {
         )}
         <select
           className={sel}
-          value={f.range}
-          onChange={(e) => setF({ ...f, range: e.target.value as Filters["range"] })}
+          value={f.range.startsWith("range:") ? "custom" : f.range}
+          onChange={(e) => {
+            if (e.target.value !== "custom") {
+              setF({ ...f, range: e.target.value as Filters["range"] });
+              return;
+            }
+            // start from the ESG filter's custom range, else the last 6 ended months
+            const now = new Date();
+            const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+            const from = timeframe.custom ? timeframe.from : addMonth(thisMonth, -6);
+            const to = timeframe.custom ? timeframe.to : addMonth(thisMonth, -1);
+            setF({ ...f, range: `range:${from}:${to}` });
+          }}
           aria-label="Timeframe"
         >
           <option value="all">All time (since inception)</option>
@@ -154,7 +179,37 @@ export function OverviewPanel({ sites }: { sites: Site[] }) {
               {fyLabel(y)}
             </option>
           ))}
+          <option value="custom">Custom range…</option>
         </select>
+        {f.range.startsWith("range:") &&
+          (() => {
+            const [, from, to] = f.range.split(":");
+            const set = (a: string, b: string) => {
+              if (!rangeError(a, b)) setF({ ...f, range: `range:${a}:${b}` });
+            };
+            return (
+              <span className="flex items-center gap-1.5 text-[12px]">
+                <span className="text-muted-foreground">From</span>
+                <input
+                  type="month"
+                  className={sel}
+                  value={from}
+                  max={to}
+                  onChange={(e) => set(e.target.value, to)}
+                  aria-label="From month"
+                />
+                <span className="text-muted-foreground">To</span>
+                <input
+                  type="month"
+                  className={sel}
+                  value={to}
+                  min={from}
+                  onChange={(e) => set(from, e.target.value)}
+                  aria-label="To month"
+                />
+              </span>
+            );
+          })()}
         {lens === "environment" && (
           <button
             type="button"
@@ -306,7 +361,7 @@ function Environment({
           label="Est. CO₂ avoided"
           value={fmtNum(env.co2Avoided, 1)}
           unit="t CO₂e"
-          sub={`net ${fmtNum(env.co2Avoided - env.co2Emitted, 1)} t after Scope-2 charging`}
+          sub={`Scope 2 emitted ${fmtNum(env.co2Emitted, 1)} t · net emitted ${fmtNum(env.netCo2Emitted, 1)} t`}
           est
         />
       </div>

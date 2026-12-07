@@ -1,19 +1,28 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ChevronDown, Filter, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { isFiltered, projectOf, sitesInFilter } from "@/lib/esg-filter";
+import {
+  addMonth,
+  fyOfMonth,
+  isFiltered,
+  MAX_RANGE_MONTHS,
+  projectOf,
+  rangeError,
+  sitesInFilter,
+} from "@/lib/esg-filter";
 import { currentFy, fyLabel } from "@/lib/esg-reports";
 import { useEsg } from "./primitives";
 
 /**
- * One Project / Site / FY filter for Home, Monitoring, Data portal, Tasks,
+ * One Project / Site / period filter for Home, Monitoring, Data portal, Tasks,
  * Review and Reports. Choosing a project limits the site list to its sites.
+ * The period is a financial year or a custom from-month .. to-month range.
  */
 export function EsgFilterBar({ className }: { className?: string }) {
-  const { sites, filter, setFilter, investor } = useEsg();
+  const { sites, filter, setFilter, investor, timeframe } = useEsg();
   // investor view: only that investor's sites can be chosen
   const active = useMemo(
     () =>
@@ -31,6 +40,17 @@ export function EsgFilterBar({ className }: { className?: string }) {
   );
   const inScope = sitesInFilter(active, filter);
   const fys = useMemo(() => Array.from({ length: 6 }, (_, i) => currentFy() - i), []);
+  // the custom range being typed; applied once both months are valid
+  const [draft, setDraft] = useState<{ from: string; to: string } | null>(null);
+  const shown = draft ?? filter.range;
+  const draftError = draft ? rangeError(draft.from, draft.to) : null;
+  const setRange = (from: string, to: string) => {
+    setDraft({ from, to });
+    if (!rangeError(from, to)) {
+      setFilter({ ...filter, range: { from, to }, fy: fyOfMonth(from) });
+      setDraft(null);
+    }
+  };
 
   const siteLabel =
     filter.siteIds.length === 0
@@ -108,11 +128,21 @@ export function EsgFilterBar({ className }: { className?: string }) {
           </div>
         </PopoverContent>
       </Popover>
-      <span className="text-[11.5px] font-medium text-muted-foreground">FY</span>
+      <span className="text-[11.5px] font-medium text-muted-foreground">Period</span>
       <select
-        value={filter.fy}
-        onChange={(e) => setFilter({ ...filter, fy: Number(e.target.value) })}
-        aria-label="Financial year"
+        value={shown ? "custom" : String(filter.fy)}
+        onChange={(e) => {
+          if (e.target.value === "custom") {
+            // start from the last 6 months up to last month
+            const now = new Date();
+            const last = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+            setRange(addMonth(last, -6), addMonth(last, -1));
+          } else {
+            setDraft(null);
+            setFilter({ ...filter, fy: Number(e.target.value), range: null });
+          }
+        }}
+        aria-label="Period"
         className="h-8 rounded-md border border-input bg-background px-2"
       >
         {fys.map((y) => (
@@ -120,7 +150,36 @@ export function EsgFilterBar({ className }: { className?: string }) {
             {fyLabel(y)} (Apr {y} – Mar {y + 1})
           </option>
         ))}
+        <option value="custom">Custom range…</option>
       </select>
+      {shown && (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11.5px] text-muted-foreground">From</span>
+          <input
+            type="month"
+            value={shown.from}
+            max={shown.to || undefined}
+            onChange={(e) => setRange(e.target.value, shown.to)}
+            aria-label="From month"
+            className="h-8 rounded-md border border-input bg-background px-2"
+          />
+          <span className="text-[11.5px] text-muted-foreground">To</span>
+          <input
+            type="month"
+            value={shown.to}
+            min={shown.from || undefined}
+            onChange={(e) => setRange(shown.from, e.target.value)}
+            aria-label="To month"
+            className="h-8 rounded-md border border-input bg-background px-2"
+          />
+          {draftError && (
+            <span role="alert" className="text-[11.5px] text-destructive">
+              {draftError}
+            </span>
+          )}
+          <span className="sr-only">At most {MAX_RANGE_MONTHS} months.</span>
+        </span>
+      )}
       {isFiltered(filter) && (
         <Button
           variant="ghost"
@@ -132,7 +191,7 @@ export function EsgFilterBar({ className }: { className?: string }) {
         </Button>
       )}
       <span className="ml-auto text-[11.5px] text-muted-foreground">
-        Showing {inScope.length} of {active.length} active site(s) · {fyLabel(filter.fy)}
+        Showing {inScope.length} of {active.length} active site(s) · {timeframe.label}
       </span>
     </div>
   );

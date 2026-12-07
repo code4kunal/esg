@@ -117,8 +117,8 @@ export function StatusReportTab() {
         <div>
           <h2 className="text-[16px] font-semibold tracking-tight">Reports</h2>
           <p className="text-[12px] text-muted-foreground">
-            ESG status report — compliance, lifecycle, risk and plan actions. Print to PDF or export
-            to Excel.
+            ESG status report — legal, lifecycle, risk and plan actions. Print to PDF or export to
+            Excel.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -186,7 +186,7 @@ export function StatusReportTab() {
                   month: "long",
                   year: "numeric",
                 })}{" "}
-                · {reports.length} site{reports.length === 1 ? "" : "s"} · compliance{" "}
+                · {reports.length} site{reports.length === 1 ? "" : "s"} · legal{" "}
                 {totals.total ? Math.round((totals.done / totals.total) * 100) : 0}% ({totals.done}{" "}
                 of {totals.total} items in force) · {totals.needs} need action · {totals.open} open
                 plan action{totals.open === 1 ? "" : "s"}
@@ -201,7 +201,7 @@ export function StatusReportTab() {
                 head={[
                   "Site",
                   "Type",
-                  "Compliance",
+                  "Legal",
                   "Needs action",
                   "Lifecycle step",
                   "Risk",
@@ -302,8 +302,8 @@ export function StatusReportTab() {
                         "Passengers",
                         "Diesel saved L",
                         "CO₂ avoided t",
-                        "CO₂ emitted t",
-                        "Net CO₂ t",
+                        "CO₂ emitted t (Scope 2)",
+                        "Net CO₂ emitted t",
                         "Trees",
                       ]}
                       rows={[
@@ -314,7 +314,7 @@ export function StatusReportTab() {
                           fmtNum(r.monitoring.totals.dieselSavedLitres),
                           fmtNum(r.monitoring.totals.co2AvoidedT, 2),
                           fmtNum(r.monitoring.totals.co2EmittedT, 2),
-                          fmtNum(r.monitoring.totals.netCo2T, 2),
+                          fmtNum(r.monitoring.totals.netCo2EmittedT, 2),
                           fmtNum(r.monitoring.totals.treesEquivalent),
                         ],
                       ]}
@@ -375,9 +375,9 @@ export function StatusReportTab() {
                 </section>
 
                 <section>
-                  <H>Compliance register · {r.compliance.pct}% in force</H>
+                  <H>Legal register · {r.compliance.pct}% in force</H>
                   <Table
-                    head={["Branch", "Compliance", "Authority", "Status", "Ref no", "Valid until"]}
+                    head={["Branch", "Legal", "Authority", "Status", "Ref no", "Valid until"]}
                     rows={r.compliance.lines.map((l) => [
                       l.branch,
                       l.item,
@@ -393,19 +393,12 @@ export function StatusReportTab() {
 
             {companies.length > 0 && (
               <article className="space-y-3 border-t border-border/60 pt-4">
-                <h2 className="text-[15px] font-semibold">Company-level compliance</h2>
+                <h2 className="text-[15px] font-semibold">Company-level legal</h2>
                 {companies.map((c) => (
                   <section key={c.name}>
                     <H>{c.name}</H>
                     <Table
-                      head={[
-                        "Branch",
-                        "Compliance",
-                        "Authority",
-                        "Status",
-                        "Ref no",
-                        "Valid until",
-                      ]}
+                      head={["Branch", "Legal", "Authority", "Status", "Ref no", "Valid until"]}
                       rows={c.lines.map((l) => [
                         l.branch,
                         l.item,

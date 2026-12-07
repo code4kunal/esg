@@ -123,7 +123,11 @@ async def main() -> None:
                         " required_from, has_expiry, validity_months, lead_days, owner_role, mandatory) "
                         "VALUES (:sub, :name, :authority, :scope, :required_from, :has_expiry, "
                         " :validity_months, :lead_days, :owner_role, :mandatory) "
-                        "ON CONFLICT (subcategory_id, name) DO NOTHING RETURNING id"
+                        # library names are unique per sub-category (0026: custom
+                        # one-off items are excluded from that index)
+                        "ON CONFLICT (subcategory_id, name) "
+                        "WHERE custom_site_id IS NULL AND custom_entity_ref IS NULL "
+                        "DO NOTHING RETURNING id"
                     ),
                     {
                         "sub": sub_ids[sub],

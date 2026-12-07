@@ -49,7 +49,9 @@ async def _library(client, h, state) -> dict[str, str]:
     green, brown = _type_id(state, "greenfield"), _type_id(state, "brownfield")
     cat = (
         await client.post(
-            f"{API}/masters/compliance-categories", headers=h, json={"name": "Environmental"}
+            f"{API}/masters/compliance-categories",
+            headers=h,
+            json={"name": "Environmental"},
         )
     ).json()["id"]
     sub = (
@@ -121,7 +123,9 @@ async def test_user_without_permission_gets_403(async_client, db_conn):
 
 
 @pytest.mark.asyncio
-async def test_access_role_grants_permissions_without_legacy_admin(async_client, db_conn):
+async def test_access_role_grants_permissions_without_legacy_admin(
+    async_client, db_conn
+):
     user_id = seed_user(db_conn, "mapped.user", password=PW)
     seed_role(db_conn, user_id, "hse")
     with db_conn.cursor() as cur:
@@ -131,7 +135,9 @@ async def test_access_role_grants_permissions_without_legacy_admin(async_client,
             (str(user_id),),
         )
     h = await _login(async_client, "mapped.user")
-    assert (await async_client.get(f"{API}/site-setup/state", headers=h)).status_code == 200
+    assert (
+        await async_client.get(f"{API}/site-setup/state", headers=h)
+    ).status_code == 200
     who = (await async_client.get(f"{API}/auth/whoami", headers=h)).json()
     assert "site.add" in who["permissions"]
 
@@ -165,11 +171,15 @@ async def test_create_site_type_and_duplicate_conflicts(async_client, db_conn):
 
 
 @pytest.mark.asyncio
-async def test_disable_site_type_blocks_onboarding_not_existing_sites(async_client, db_conn):
+async def test_disable_site_type_blocks_onboarding_not_existing_sites(
+    async_client, db_conn
+):
     h = await _admin(async_client, db_conn)
     state = await _state(async_client, h)
     green, brown = _type_id(state, "greenfield"), _type_id(state, "brownfield")
-    assert (await _onboard(async_client, h, state)).status_code == 201  # greenfield site
+    assert (
+        await _onboard(async_client, h, state)
+    ).status_code == 201  # greenfield site
     try:
         resp = await async_client.patch(
             f"{API}/masters/site-types/{green}", headers=h, json={"active": False}
@@ -181,7 +191,9 @@ async def test_disable_site_type_blocks_onboarding_not_existing_sites(async_clie
         # the existing greenfield site keeps its type
         assert [s["siteTypeId"] for s in after["sites"]] == [green]
         # a new site cannot pick the disabled type
-        blocked = await _onboard(async_client, h, state, siteopsId="so-102", siteopsCode="X")
+        blocked = await _onboard(
+            async_client, h, state, siteopsId="so-102", siteopsCode="X"
+        )
         assert blocked.status_code == 404
 
         # the last active type cannot be disabled
@@ -189,7 +201,9 @@ async def test_disable_site_type_blocks_onboarding_not_existing_sites(async_clie
             f"{API}/masters/site-types/{brown}", headers=h, json={"active": False}
         )
         assert last.status_code == 409
-        still = {t["id"]: t["active"] for t in (await _state(async_client, h))["siteTypes"]}
+        still = {
+            t["id"]: t["active"] for t in (await _state(async_client, h))["siteTypes"]
+        }
         assert still[brown] is True
 
         on = await async_client.patch(
@@ -253,7 +267,10 @@ async def test_onboard_greenfield_generates_checklist(async_client, db_conn):
     after = await _state(async_client, h)
     site = next(s for s in after["sites"] if s["id"] == site_id)
     assert site["siteopsId"] == "so-101"
-    assert (site["companyName"], site["organisationName"]) == ("MBMT Pvt Ltd", "Transvolt")
+    assert (site["companyName"], site["organisationName"]) == (
+        "MBMT Pvt Ltd",
+        "Transvolt",
+    )
     assert site["team"]["esg"] == "u-priya"
     assert site["teamNames"]["esg"] == "Priya Nair"
 
@@ -268,14 +285,18 @@ async def test_onboard_greenfield_generates_checklist(async_client, db_conn):
     assert rows[lib["cte"]]["ownerId"] == "u-priya"
 
     company = [
-        r for r in after["siteCompliances"] if r["siteId"] is None and r["entityId"] == "mbmt"
+        r
+        for r in after["siteCompliances"]
+        if r["siteId"] is None and r["entityId"] == "mbmt"
     ]
     assert [r["itemId"] for r in company] == [lib["roc"]]
     assert company[0]["ownerId"] == "u-sunil"
 
     # The SiteOps organisation (parent company) gets its own company checklist too.
     group = [
-        r for r in after["siteCompliances"] if r["siteId"] is None and r["entityId"] == "org:1"
+        r
+        for r in after["siteCompliances"]
+        if r["siteId"] is None and r["entityId"] == "org:1"
     ]
     assert [r["itemId"] for r in group] == [lib["roc"]]
 
@@ -300,7 +321,12 @@ async def test_construction_requires_cod_and_esg_owner(async_client, db_conn):
     )
     assert no_esg.status_code == 422
     ok = await _onboard(
-        async_client, h, state, siteopsId="so-3", stage="construction", codDate="2027-04-01"
+        async_client,
+        h,
+        state,
+        siteopsId="so-3",
+        stage="construction",
+        codDate="2027-04-01",
     )
     assert ok.status_code == 201
 
@@ -312,7 +338,11 @@ async def test_new_item_is_pushed_to_existing_sites(async_client, db_conn):
     lib = await _library(async_client, h, state)
     await _onboard(async_client, h, state)  # greenfield
     await _onboard(
-        async_client, h, state, siteopsId="so-202", siteTypeId=_type_id(state, "brownfield")
+        async_client,
+        h,
+        state,
+        siteopsId="so-202",
+        siteTypeId=_type_id(state, "brownfield"),
     )
 
     resp = await async_client.post(
@@ -321,7 +351,10 @@ async def test_new_item_is_pushed_to_existing_sites(async_client, db_conn):
         json={
             "subcategoryId": lib["subcategory"],
             "name": "Fire NOC",
-            "siteTypeIds": [_type_id(state, "greenfield"), _type_id(state, "brownfield")],
+            "siteTypeIds": [
+                _type_id(state, "greenfield"),
+                _type_id(state, "brownfield"),
+            ],
         },
     )
     assert resp.json()["pushed"] == 2
@@ -329,11 +362,15 @@ async def test_new_item_is_pushed_to_existing_sites(async_client, db_conn):
     # deactivating stops nothing on existing rows; re-activating does not duplicate
     item_id = resp.json()["id"]
     off = await async_client.patch(
-        f"{API}/masters/compliance-items/{item_id}/active", headers=h, json={"active": False}
+        f"{API}/masters/compliance-items/{item_id}/active",
+        headers=h,
+        json={"active": False},
     )
     assert off.json()["pushed"] == 0
     on = await async_client.patch(
-        f"{API}/masters/compliance-items/{item_id}/active", headers=h, json={"active": True}
+        f"{API}/masters/compliance-items/{item_id}/active",
+        headers=h,
+        json={"active": True},
     )
     assert on.json()["pushed"] == 0
 
@@ -354,7 +391,9 @@ async def test_na_requires_reason_and_can_be_reverted(async_client, db_conn):
     )
     assert blank.status_code == 422
     ok = await async_client.post(
-        f"{API}/site-compliances/{sc}/not-applicable", headers=h, json={"reason": "No ETP"}
+        f"{API}/site-compliances/{sc}/not-applicable",
+        headers=h,
+        json={"reason": "No ETP"},
     )
     assert ok.status_code == 200
     back = await async_client.post(f"{API}/site-compliances/{sc}/applicable", headers=h)
@@ -401,8 +440,12 @@ async def test_document_versions_review_delete_and_withdraw(async_client, db_con
         "issueDate": "2026-01-01",
         "expiryDate": "2030-12-31",
     }
-    v1 = await async_client.post(f"{API}/site-compliances/{sc}/documents", headers=h, json=doc)
-    v2 = await async_client.post(f"{API}/site-compliances/{sc}/documents", headers=h, json=doc)
+    v1 = await async_client.post(
+        f"{API}/site-compliances/{sc}/documents", headers=h, json=doc
+    )
+    v2 = await async_client.post(
+        f"{API}/site-compliances/{sc}/documents", headers=h, json=doc
+    )
     assert (v1.json()["version"], v2.json()["version"]) == (1, 2)
 
     bad_dates = await async_client.post(
@@ -413,8 +456,11 @@ async def test_document_versions_review_delete_and_withdraw(async_client, db_con
     assert bad_dates.status_code == 422
 
     d1, d2 = v1.json()["id"], v2.json()["id"]
+    checker = await _admin(async_client, db_conn, "esg.checker")
     assert (
-        await async_client.post(f"{API}/compliance-documents/{d1}/verify", headers=h)
+        await async_client.post(
+            f"{API}/compliance-documents/{d1}/verify", headers=checker
+        )
     ).status_code == 200
     # a reviewed document can't be reviewed again
     assert (
@@ -428,7 +474,9 @@ async def test_document_versions_review_delete_and_withdraw(async_client, db_con
     ).status_code == 409
     assert (
         await async_client.post(
-            f"{API}/compliance-documents/{d1}/withdraw", headers=h, json={"reason": "Wrong file"}
+            f"{API}/compliance-documents/{d1}/withdraw",
+            headers=h,
+            json={"reason": "Wrong file"},
         )
     ).status_code == 200
     # pending → can delete
@@ -439,7 +487,7 @@ async def test_document_versions_review_delete_and_withdraw(async_client, db_con
     docs = (await _state(async_client, h))["documents"]
     assert len(docs) == 1
     assert docs[0]["reviewStatus"] == "verified"
-    assert docs[0]["reviewedBy"] == "esg.admin"
+    assert docs[0]["reviewedBy"] == "esg.checker"
     assert docs[0]["withdrawn"]["reason"] == "Wrong file"
 
     with db_conn.cursor() as cur:
@@ -463,7 +511,13 @@ async def test_exchange_auto_provisions_admin_when_enabled(
     monkeypatch.setattr(auth_router.settings, "ESG_AUTO_PROVISION_ADMIN", True)
     ea_platform_spy.return_value = httpx.Response(
         200,
-        json={"data": {"id": 42, "email": "new.person@transvolt.in", "full_name": "New Person"}},
+        json={
+            "data": {
+                "id": 42,
+                "email": "new.person@transvolt.in",
+                "full_name": "New Person",
+            }
+        },
     )
     resp = await async_client.post(
         f"{API}/auth/microsoft/exchange", json={"ea_platform_token": "siteops-token"}
@@ -503,7 +557,9 @@ async def test_exchange_does_not_provision_by_default(
 
 
 @pytest.mark.asyncio
-async def test_new_company_item_reaches_each_company_and_the_group(async_client, db_conn):
+async def test_new_company_item_reaches_each_company_and_the_group(
+    async_client, db_conn
+):
     h = await _admin(async_client, db_conn)
     state = await _state(async_client, h)
     lib = await _library(async_client, h, state)
@@ -532,7 +588,9 @@ async def test_compliance_branches_and_types(async_client, db_conn):
     on the category, an optional override and a type on the item."""
     h = await _admin(async_client, db_conn)
     resp = await async_client.post(
-        f"{API}/masters/compliance-categories", headers=h, json={"name": "Certifications"}
+        f"{API}/masters/compliance-categories",
+        headers=h,
+        json={"name": "Certifications"},
     )
     cat = resp.json()["id"]
     sub = (
@@ -545,17 +603,25 @@ async def test_compliance_branches_and_types(async_client, db_conn):
     resp = await async_client.post(
         f"{API}/masters/compliance-items",
         headers=h,
-        json={"subcategoryId": sub, "name": "ISO 45001", "branch": "ohs",
-              "complianceType": "compliance"},
+        json={
+            "subcategoryId": sub,
+            "name": "ISO 45001",
+            "branch": "ohs",
+            "complianceType": "compliance",
+        },
     )
     assert resp.status_code == 201, resp.text
     item = resp.json()["id"]
     resp = await async_client.patch(
-        f"{API}/masters/compliance-categories/{cat}", headers=h, json={"branch": "labour"}
+        f"{API}/masters/compliance-categories/{cat}",
+        headers=h,
+        json={"branch": "labour"},
     )
     assert resp.status_code == 200
     resp = await async_client.patch(
-        f"{API}/masters/compliance-categories/{cat}", headers=h, json={"branch": "finance"}
+        f"{API}/masters/compliance-categories/{cat}",
+        headers=h,
+        json={"branch": "finance"},
     )
     assert resp.status_code == 422
     state = await _state(async_client, h)
@@ -580,8 +646,14 @@ async def test_statutory_checklists_seeded_off(async_client, db_conn):
         cur.execute(SCHEMA_0016_SQL_PATH.read_text(encoding="utf-8"))
         cur.execute(SCHEMA_0016_SQL_PATH.read_text(encoding="utf-8"))  # idempotent
     state = await _state(async_client, h)
-    seeded = [i for i in state["items"] if "Statutory" in next(
-        s["name"] for s in state["subcategories"] if s["id"] == i["subcategoryId"])]
+    seeded = [
+        i
+        for i in state["items"]
+        if "Statutory"
+        in next(
+            s["name"] for s in state["subcategories"] if s["id"] == i["subcategoryId"]
+        )
+    ]
     assert len(seeded) == 12 and not any(i["active"] for i in seeded)
     wage = next(i for i in seeded if i["name"].startswith("Wage & hour"))
     assert wage["validityMonths"] == 1 and wage["complianceType"] == "compliance"
@@ -590,10 +662,397 @@ async def test_statutory_checklists_seeded_off(async_client, db_conn):
     assert resp.status_code == 201, resp.text
     site = resp.json()["id"]
     resp = await async_client.patch(
-        f"{API}/masters/compliance-items/{wage['id']}/active", headers=h, json={"active": True}
+        f"{API}/masters/compliance-items/{wage['id']}/active",
+        headers=h,
+        json={"active": True},
     )
     assert resp.status_code == 200 and resp.json()["pushed"] >= 1
     state = await _state(async_client, h)
     assert any(
-        sc["itemId"] == wage["id"] and sc["siteId"] == site for sc in state["siteCompliances"]
+        sc["itemId"] == wage["id"] and sc["siteId"] == site
+        for sc in state["siteCompliances"]
     )
+
+
+@pytest.mark.asyncio
+async def test_change_site_team_member_moves_their_checklist_rows(
+    async_client, db_conn
+):
+    h = await _admin(async_client, db_conn)
+    state = await _state(async_client, h)
+    lib = await _library(async_client, h, state)
+    hse_item = (
+        await async_client.post(
+            f"{API}/masters/compliance-items",
+            headers=h,
+            json={
+                "subcategoryId": lib["subcategory"],
+                "name": "Fire NOC",
+                "authority": "Fire dept",
+                "siteTypeIds": [_type_id(state, "greenfield")],
+                "ownerRole": "hse",
+            },
+        )
+    ).json()["id"]
+    site_id = (await _onboard(async_client, h, state)).json()["id"]
+
+    async def rows():
+        s = await _state(async_client, h)
+        return {
+            r["itemId"]: r for r in s["siteCompliances"] if r["siteId"] == site_id
+        }, next(x for x in s["sites"] if x["id"] == site_id)
+
+    async def patch(role, member):
+        return await async_client.patch(
+            f"{API}/sites/{site_id}/team",
+            headers=h,
+            json={"role": role, "member": member},
+        )
+
+    before, _ = await rows()
+    # no HSE in the team -> the Fire NOC fell back to the ESG owner
+    assert before[hse_item]["ownerId"] == "u-priya"
+
+    # New site manager: the CTO moves, the ESG-owned CTE does not.
+    resp = await patch("site_manager", {"id": "u-amit", "name": "Amit Shah"})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["reassigned"] == 1
+    after, site = await rows()
+    assert site["team"]["site_manager"] == "u-amit"
+    assert site["teamNames"]["site_manager"] == "Amit Shah"
+    assert after[lib["cto"]]["ownerId"] == "u-amit"
+    assert after[lib["cto"]]["ownerName"] == "Amit Shah"
+    assert after[lib["cte"]]["ownerId"] == "u-priya"
+
+    # A row whose owner was changed by hand stays with that person.
+    sc = after[lib["cto"]]["id"]
+    resp = await async_client.patch(
+        f"{API}/site-compliances/{sc}/owner",
+        headers=h,
+        json={"owner": {"id": "u-zara", "name": "Zara Khan"}},
+    )
+    assert resp.status_code == 200, resp.text
+    await patch("site_manager", {"id": "u-neha", "name": "Neha Rao"})
+    after, _ = await rows()
+    assert after[lib["cto"]]["ownerId"] == "u-zara"
+
+    # New ESG owner: takes the ESG-owned CTE and the Fire NOC that fell back to ESG.
+    resp = await patch("esg", {"id": "u-kiran", "name": "Kiran Joshi"})
+    assert resp.json()["reassigned"] == 2
+    after, _ = await rows()
+    assert after[lib["cte"]]["ownerId"] == "u-kiran"
+    assert after[hse_item]["ownerId"] == "u-kiran"
+
+    # Adding an HSE officer later takes the Fire NOC back from the ESG owner.
+    resp = await patch("hse", {"id": "u-hari", "name": "Hari Menon"})
+    assert resp.json()["reassigned"] == 1
+    after, site = await rows()
+    assert site["team"]["hse"] == "u-hari"
+    assert after[hse_item]["ownerId"] == "u-hari"
+
+    # Removing the HSE officer hands it back to the ESG owner.
+    assert (await patch("hse", None)).status_code == 200
+    after, _ = await rows()
+    assert after[hse_item]["ownerId"] == "u-kiran"
+
+    # Required roles cannot be emptied; optional ones can.
+    assert (await patch("site_manager", None)).status_code == 422
+    assert (await patch("esg", None)).status_code == 422
+    assert (await patch("legal", None)).status_code == 200
+    _, site = await rows()
+    assert "legal" not in site["team"]
+
+    # Unknown role
+    assert (await patch("no_such_role", {"id": "u-x", "name": "X"})).status_code == 422
+
+
+# ------------------------ company documents (0026) ------------------------
+
+
+def _company_type(state: dict, key: str) -> str:
+    return next(t["id"] for t in state["companyTypes"] if t["key"] == key)
+
+
+def _rows_of(state: dict, holder: str, item_id: str) -> list[dict]:
+    return [
+        r
+        for r in state["siteCompliances"]
+        if r["siteId"] is None and r["entityId"] == holder and r["itemId"] == item_id
+    ]
+
+
+@pytest.mark.asyncio
+async def test_company_items_follow_company_type_rules(async_client, db_conn):
+    h = await _admin(async_client, db_conn)
+    state = await _state(async_client, h)
+    lib = await _library(async_client, h, state)
+    await _onboard(async_client, h, state)
+    group = _company_type(state, "group")
+
+    # A Group-only item reaches the organisation, not the operating company.
+    resp = await async_client.post(
+        f"{API}/masters/compliance-items",
+        headers=h,
+        json={
+            "subcategoryId": lib["subcategory"],
+            "name": "Consolidated annual return",
+            "scope": "company",
+            "companyTypeIds": [group],
+            "ownerRole": "legal",
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    item = resp.json()["id"]
+    assert resp.json()["pushed"] == 1
+    after = await _state(async_client, h)
+    assert len(_rows_of(after, "org:1", item)) == 1
+    assert _rows_of(after, "mbmt", item) == []
+    assert next(i for i in after["items"] if i["id"] == item)["companyTypeIds"] == [
+        group
+    ]
+    # an item with no company types still goes to every company (unchanged)
+    assert len(_rows_of(after, "mbmt", lib["roc"])) == 1
+
+    # Making MBMT a Group company adds the item to it now.
+    resp = await async_client.put(
+        f"{API}/companies/type",
+        headers=h,
+        json={"entityId": "mbmt", "companyTypeId": group},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["pushed"] == 1
+    after = await _state(async_client, h)
+    assert after["companyProfiles"]["mbmt"] == group
+    assert len(_rows_of(after, "mbmt", item)) == 1
+
+    # Back to operating: the row stays (documents are evidence).
+    await async_client.put(
+        f"{API}/companies/type",
+        headers=h,
+        json={"entityId": "mbmt", "companyTypeId": _company_type(state, "operating")},
+    )
+    after = await _state(async_client, h)
+    assert len(_rows_of(after, "mbmt", item)) == 1
+
+    # A company that is not in ESG cannot be given a type.
+    resp = await async_client.put(
+        f"{API}/companies/type",
+        headers=h,
+        json={"entityId": "nobody", "companyTypeId": group},
+    )
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_push_to_existing_can_be_skipped(async_client, db_conn):
+    h = await _admin(async_client, db_conn)
+    state = await _state(async_client, h)
+    lib = await _library(async_client, h, state)
+    first = (await _onboard(async_client, h, state)).json()["id"]
+
+    resp = await async_client.post(
+        f"{API}/masters/compliance-items",
+        headers=h,
+        json={
+            "subcategoryId": lib["subcategory"],
+            "name": "Rainwater harvesting approval",
+            "siteTypeIds": [_type_id(state, "greenfield")],
+            "pushToExisting": False,
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    item = resp.json()["id"]
+    assert resp.json()["pushed"] == 0
+    second = (await _onboard(async_client, h, state, siteopsId="so-102")).json()["id"]
+
+    after = await _state(async_client, h)
+    holders = {r["siteId"] for r in after["siteCompliances"] if r["itemId"] == item}
+    assert holders == {second}
+    assert first not in holders
+
+
+@pytest.mark.asyncio
+async def test_reference_documents_have_no_expiry(async_client, db_conn):
+    h = await _admin(async_client, db_conn)
+    state = await _state(async_client, h)
+    lib = await _library(async_client, h, state)
+    resp = await async_client.post(
+        f"{API}/masters/compliance-items",
+        headers=h,
+        json={
+            "subcategoryId": lib["subcategory"],
+            "name": "Certificate of Incorporation",
+            "scope": "company",
+            "reference": True,
+            "hasExpiry": True,
+            "validityMonths": 12,
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    item = next(
+        i
+        for i in (await _state(async_client, h))["items"]
+        if i["id"] == resp.json()["id"]
+    )
+    assert item["reference"] is True
+    assert item["hasExpiry"] is False
+    assert item["validityMonths"] is None
+
+
+@pytest.mark.asyncio
+async def test_add_library_item_to_one_company_and_mark_na(async_client, db_conn):
+    h = await _admin(async_client, db_conn)
+    state = await _state(async_client, h)
+    lib = await _library(async_client, h, state)
+    await _onboard(async_client, h, state)
+    item = (
+        await async_client.post(
+            f"{API}/masters/compliance-items",
+            headers=h,
+            json={
+                "subcategoryId": lib["subcategory"],
+                "name": "Holding board resolution",
+                "scope": "company",
+                "companyTypeIds": [_company_type(state, "group")],
+            },
+        )
+    ).json()["id"]
+
+    body = {"entityId": "mbmt", "itemId": item}
+    resp = await async_client.post(
+        f"{API}/company-compliances/manual", headers=h, json=body
+    )
+    assert resp.status_code == 201, resp.text
+    again = await async_client.post(
+        f"{API}/company-compliances/manual", headers=h, json=body
+    )
+    assert again.status_code == 409
+    row = _rows_of(await _state(async_client, h), "mbmt", item)[0]
+    assert row["applicability"] == "added_manually"
+
+    # Removing a company document = not applicable, with a reason.
+    roc = _rows_of(await _state(async_client, h), "mbmt", lib["roc"])[0]
+    resp = await async_client.post(
+        f"{API}/site-compliances/{roc['id']}/not-applicable",
+        headers=h,
+        json={"reason": "Filed by the holding company"},
+    )
+    assert resp.status_code == 200, resp.text
+    roc = _rows_of(await _state(async_client, h), "mbmt", lib["roc"])[0]
+    assert roc["applicability"] == "not_applicable"
+
+    # A site item cannot be added as a company document.
+    resp = await async_client.post(
+        f"{API}/company-compliances/manual",
+        headers=h,
+        json={"entityId": "mbmt", "itemId": lib["cto"]},
+    )
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_custom_documents_for_one_site_or_company(async_client, db_conn):
+    h = await _admin(async_client, db_conn)
+    state = await _state(async_client, h)
+    lib = await _library(async_client, h, state)
+    site = (await _onboard(async_client, h, state)).json()["id"]
+    other = (await _onboard(async_client, h, state, siteopsId="so-102")).json()["id"]
+
+    resp = await async_client.post(
+        f"{API}/custom-items",
+        headers=h,
+        json={
+            "siteId": site,
+            "subcategoryId": lib["subcategory"],
+            "name": "Land lease deed",
+            "reference": True,
+            "ownerRole": "site_manager",
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    item_id = resp.json()["itemId"]
+    after = await _state(async_client, h)
+    item = next(i for i in after["items"] if i["id"] == item_id)
+    assert item["customSiteId"] == site
+    assert item["reference"] is True and item["hasExpiry"] is False
+    holders = [r for r in after["siteCompliances"] if r["itemId"] == item_id]
+    assert [(r["siteId"], r["applicability"], r["ownerId"]) for r in holders] == [
+        (site, "added_manually", "u-rohan")
+    ]
+    assert other not in {r["siteId"] for r in holders}
+
+    # The same name twice for the same site conflicts; for a company it is fine.
+    dup = {
+        "siteId": site,
+        "subcategoryId": lib["subcategory"],
+        "name": "land lease deed",
+    }
+    assert (
+        await async_client.post(f"{API}/custom-items", headers=h, json=dup)
+    ).status_code == 409
+    resp = await async_client.post(
+        f"{API}/custom-items",
+        headers=h,
+        json={
+            "entityId": "mbmt",
+            "subcategoryId": lib["subcategory"],
+            "name": "Land lease deed",
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    company_item = resp.json()["itemId"]
+
+    # Custom items never spread: a later company type change or new site skips them.
+    await _onboard(async_client, h, state, siteopsId="so-103")
+    after = await _state(async_client, h)
+    assert len([r for r in after["siteCompliances"] if r["itemId"] == item_id]) == 1
+    assert [
+        r["entityId"] for r in after["siteCompliances"] if r["itemId"] == company_item
+    ] == ["mbmt"]
+
+    # Exactly one holder.
+    both = {
+        "siteId": site,
+        "entityId": "mbmt",
+        "subcategoryId": lib["subcategory"],
+        "name": "X",
+    }
+    assert (
+        await async_client.post(f"{API}/custom-items", headers=h, json=both)
+    ).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_company_types_master(async_client, db_conn):
+    h = await _admin(async_client, db_conn)
+    state = await _state(async_client, h)
+    assert {t["key"] for t in state["companyTypes"]} >= {"operating", "group"}
+    try:
+        resp = await async_client.post(
+            f"{API}/masters/company-types", headers=h, json={"label": "Joint venture"}
+        )
+        assert resp.status_code == 201, resp.text
+        jv = resp.json()
+        assert jv["key"] == "joint_venture"
+        dup = await async_client.post(
+            f"{API}/masters/company-types", headers=h, json={"label": "joint  venture"}
+        )
+        assert dup.status_code == 409
+        resp = await async_client.patch(
+            f"{API}/masters/company-types/{jv['id']}",
+            headers=h,
+            json={"label": "JV", "active": False},
+        )
+        assert resp.status_code == 200, resp.text
+        assert (resp.json()["label"], resp.json()["active"]) == ("JV", False)
+        # The defaults cannot be switched off.
+        resp = await async_client.patch(
+            f"{API}/masters/company-types/{_company_type(state, 'operating')}",
+            headers=h,
+            json={"active": False},
+        )
+        assert resp.status_code == 422
+    finally:
+        db_conn.execute(
+            "DELETE FROM esg_company_types WHERE key NOT IN ('operating', 'group')"
+        )

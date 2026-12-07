@@ -32,6 +32,9 @@ async def test_data_book_derives_and_locks(async_client, db_conn):
     assert d["treesEquivalent"] == pytest.approx(691 / 3 * 2.64 / 1000 * 42)
     assert d["pm10Kg"] == pytest.approx(691 * 0.000004 / 0.15)
     assert d["co2EmittedT"] == pytest.approx(2 * 0.71)
+    # Net CO2 emitted = Scope 2 emitted − avoided (negative: more avoided than emitted)
+    assert d["netCo2EmittedT"] == pytest.approx(2 * 0.71 - 691 / 3 * 2.64 / 1000)
+    assert "netCo2T" not in d
 
     resp = await async_client.put(
         url, headers=h, json={"vehicleCount": 4, "runKm": 691, "submit": True}

@@ -389,7 +389,7 @@ function getPageTitle(area: string, sub?: string) {
     }
   }
   if (area === "reports") return SHOW_LEGACY_ESG ? "Compliance Reporting" : "AMR & BRSR reports";
-  if (area === "sites") return SHOW_LEGACY_ESG ? "Sites & Compliance" : "Sites & compliances";
+  if (area === "sites") return SHOW_LEGACY_ESG ? "Sites & Compliance" : "Sites & legal";
   if (area === "vendors") return "Vendor Management";
   if (area === "masters") return SHOW_LEGACY_ESG ? "System Masters" : "Setup";
   if (area === "monitoring") return "Site monitoring (6A · 6B)";

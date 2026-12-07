@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { fmtDate } from "@/lib/esg-data";
 import type { Site } from "@/lib/esg-sites";
 import type { UploadedFile } from "@/lib/esg-files";
-import { fmtNum, fyLabel, fyOf } from "@/lib/esg-site-monitoring";
+import { fmtNum } from "@/lib/esg-site-monitoring";
 import {
   ASSURANCE_BRANCHES,
   TRAINING_MODES,
@@ -21,6 +21,7 @@ import {
   type TrainingMode,
 } from "@/lib/esg-assurance";
 import { FileField, FileLink } from "../FileField";
+import { inPeriod } from "@/lib/esg-filter";
 import { EmptyState, PanelCard, useEsg } from "../primitives";
 import { LoadError } from "./LoadError";
 
@@ -47,13 +48,13 @@ export function TrainingPanel({
       : "all",
   );
   const [adding, setAdding] = useState(false);
-  const fy = useEsg().filter.fy; // follows the ESG filter bar
+  const { timeframe } = useEsg(); // FY or custom range from the ESG filter bar
   const name = new Map(sites.map((s) => [s.id, s.name]));
   if (api.error) return <LoadError what="trainings" error={api.error} retry={api.reload} />;
 
   const mine = api.trainings.filter((t) => (site ? t.siteId === site.id : name.has(t.siteId)));
-  const shown = mine.filter((t) => branch === "all" || t.branch === branch);
-  const thisFy = mine.filter((t) => fyOf(t.trainingDate.slice(0, 7)) === fy);
+  const thisFy = mine.filter((t) => inPeriod(timeframe, t.trainingDate));
+  const shown = thisFy.filter((t) => branch === "all" || t.branch === branch);
 
   return (
     <div className="space-y-3">
@@ -76,7 +77,7 @@ export function TrainingPanel({
                 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide"
                 style={{ color: b.color }}
               >
-                <GraduationCap className="h-3.5 w-3.5" /> {b.label} · {fyLabel(fy)}
+                <GraduationCap className="h-3.5 w-3.5" /> {b.label} · {timeframe.label}
               </p>
               <p className="mt-1 text-[20px] font-semibold num">
                 {fmtNum(ts.reduce((n, t) => n + t.personHours, 0))}{" "}

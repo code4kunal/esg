@@ -93,7 +93,9 @@ assert SCHEMA_0014_SQL_PATH.is_file(), f"expected {SCHEMA_0014_SQL_PATH}"
 SCHEMA_0015_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0015_training_biannual.sql")
 assert SCHEMA_0015_SQL_PATH.is_file(), f"expected {SCHEMA_0015_SQL_PATH}"
 # Migration 0016 (compliance checklists per branch — seeded switched off).
-SCHEMA_0016_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0016_compliance_checklists.sql")
+SCHEMA_0016_SQL_PATH = SCHEMA_SQL_PATH.with_name(
+    "SCHEMA_0016_compliance_checklists.sql"
+)
 assert SCHEMA_0016_SQL_PATH.is_file(), f"expected {SCHEMA_0016_SQL_PATH}"
 # Migration 0017 (import log for the site meta data).
 SCHEMA_0017_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0017_import_log.sql")
@@ -122,6 +124,9 @@ assert SCHEMA_0024_SQL_PATH.is_file(), f"expected {SCHEMA_0024_SQL_PATH}"
 # Migration 0025 (site team roles master).
 SCHEMA_0025_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0025_team_roles.sql")
 assert SCHEMA_0025_SQL_PATH.is_file(), f"expected {SCHEMA_0025_SQL_PATH}"
+# Migration 0026 (company types, reference and custom documents).
+SCHEMA_0026_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0026_company_docs.sql")
+assert SCHEMA_0026_SQL_PATH.is_file(), f"expected {SCHEMA_0026_SQL_PATH}"
 
 # Reference rows seeded by the migration itself (permission keys, the Admin role,
 # Greenfield/Brownfield). Kept across tests instead of truncated, so every test
@@ -137,6 +142,8 @@ SEEDED_REFERENCE_TABLES = (
     "esg_inspection_items",
     # seeded by 0025; tests that change it put it back
     "esg_team_roles",
+    # seeded by 0026; tests that add types delete them again
+    "esg_company_types",
 )
 
 # ASSUMPTION: these are the env var names app/core/config.py (Phase 3, doesn't
@@ -221,6 +228,7 @@ def apply_schema(db_url: str, s3_container: LocalStackContainer):
         cur.execute(SCHEMA_0023_SQL_PATH.read_text(encoding="utf-8"))
         cur.execute(SCHEMA_0024_SQL_PATH.read_text(encoding="utf-8"))
         cur.execute(SCHEMA_0025_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0026_SQL_PATH.read_text(encoding="utf-8"))
 
     os.environ["DATABASE_URL"] = db_url.replace(
         "postgresql://", "postgresql+asyncpg://"

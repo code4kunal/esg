@@ -45,7 +45,13 @@ import {
 } from "@/lib/esg-modules";
 import { LegacyNotice } from "@/components/esg/LegacyNotice";
 import { EsgFilterBar } from "@/components/esg/EsgFilterBar";
-import { loadFilter, saveFilter, sitesInFilter, type EsgFilter } from "@/lib/esg-filter";
+import {
+  filterPeriod,
+  loadFilter,
+  saveFilter,
+  sitesInFilter,
+  type EsgFilter,
+} from "@/lib/esg-filter";
 import { useInvestorList } from "@/lib/esg-investors";
 import { canOpenArea, useMyAccess } from "@/lib/esg-access";
 
@@ -356,6 +362,7 @@ function EsgPage() {
     [sites.state.sites, investor],
   );
   const scopedSites = useMemo(() => sitesInFilter(visibleSites, filter), [visibleSites, filter]);
+  const timeframe = useMemo(() => filterPeriod(filter), [filter]);
   // investor view is a Home-only presentation mode
   useEffect(() => {
     if (investor && area !== "overview") setInvestorId(null);
@@ -384,6 +391,7 @@ function EsgPage() {
       sites,
       filter,
       setFilter,
+      timeframe,
       scopedSites,
       investors,
       investor,
@@ -411,6 +419,7 @@ function EsgPage() {
       sites,
       filter,
       setFilter,
+      timeframe,
       scopedSites,
       investors,
       investor,

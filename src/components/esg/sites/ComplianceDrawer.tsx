@@ -45,7 +45,7 @@ export function useActor() {
   // backend enforces the same keys.
   if (!SHOW_LEGACY_ESG)
     return {
-      id: "me",
+      id: access.me ?? "me",
       canUpload: access.can("document.upload"),
       canVerify: access.can("document.review"),
       canAddSite: access.can("site.add"),
@@ -273,7 +273,7 @@ export function ComplianceDrawer({
                 ? "Why is this document rejected?"
                 : ask.kind === "withdraw"
                   ? "Why is this verified document being withdrawn?"
-                  : "Why doesn't this compliance apply here?"}
+                  : "Why doesn't this legal item apply here?"}
             </Label>
             <Textarea
               id="reason"
@@ -446,7 +446,7 @@ export function ComplianceDrawer({
                     {fmtDate(d.uploadedAt)}
                     {d.reviewedBy &&
                       (d.reviewedBy === d.uploadedBy && d.reviewStatus === "verified"
-                        ? " · self-verified (same person uploaded it)"
+                        ? " · self-verified (before maker-checker)"
                         : ` · reviewed by ${personName(d.reviewedBy)}`)}
                   </div>
                   {d.reviewNote && d.reviewStatus === "rejected" && (
@@ -465,6 +465,12 @@ export function ComplianceDrawer({
                           <Button
                             size="sm"
                             className="h-7"
+                            disabled={d.uploadedBy === actor.id}
+                            title={
+                              d.uploadedBy === actor.id
+                                ? "You uploaded this — someone else must verify it"
+                                : undefined
+                            }
                             onClick={() =>
                               sites
                                 .verifyDocument(d.id, actor.id)
@@ -516,8 +522,8 @@ export function ComplianceDrawer({
           )}
           {v.versions.some((d) => d.reviewStatus === "pending") && !actor.canVerify && (
             <p className="text-[11.5px] text-muted-foreground">
-              An approver verifies this from <strong>Sites &amp; Compliance → Review queue</strong>.
-              For testing, set Masters → Acting role → Approver first; Verify and Reject then appear
+              An approver verifies this from <strong>Sites &amp; Legal → Review queue</strong>. For
+              testing, set Masters → Acting role → Approver first; Verify and Reject then appear
               here.
             </p>
           )}

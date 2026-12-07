@@ -31,12 +31,14 @@ export type MonthlyEntry = {
   updatedAt?: string | null;
   updatedByName?: string | null;
   submittedAt?: string | null;
+  /** Username of who submitted — maker-checker: they can't approve it. */
+  submittedBy?: string | null;
   submittedByName?: string | null;
   approvedAt?: string | null;
   reviewedByName?: string | null;
   reviewedAt?: string | null;
   approvedByName?: string | null;
-  /** Approved by the same person who submitted it (allowed in Phase 1, recorded). */
+  /** Approved by the person who submitted it — only months approved before 2026-12-07. */
   selfApproved?: boolean;
 };
 

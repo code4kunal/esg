@@ -181,7 +181,7 @@ export function TeamRolesPanel() {
       <SectionHeader
         icon={UsersRound}
         title="Team roles"
-        description="The roles a site's team is made of (Sites → Add site → Team). Each compliance item is owned by one of these roles; when a site has nobody in that role, the item goes to the ESG owner. Add the roles your organisation uses, mark the ones every site must fill, and switch off roles you no longer need — sites keep the people already named."
+        description="The roles a site's team is made of (Sites → Add site → Team). Each legal item is owned by one of these roles; when a site has nobody in that role, the item goes to the ESG owner. Add the roles your organisation uses, mark the ones every site must fill, and switch off roles you no longer need — sites keep the people already named."
         action={
           <Can perm="master.compliance.edit">
             <Button size="sm" className="h-8 gap-1.5" onClick={() => setAdding(true)}>

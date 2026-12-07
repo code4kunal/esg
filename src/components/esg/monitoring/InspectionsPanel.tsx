@@ -25,7 +25,8 @@ import {
   type Inspection,
   type RiskLevel,
 } from "@/lib/esg-site-monitoring";
-import { EmptyState, PanelCard } from "../primitives";
+import { inPeriod } from "@/lib/esg-filter";
+import { EmptyState, PanelCard, useEsg } from "../primitives";
 import { FileField, FileLink } from "../FileField";
 import { LoadError } from "./LoadError";
 import { SiteChecklistManager } from "./SiteChecklistManager";
@@ -62,17 +63,19 @@ export function InspectionsPanel({ site, sites }: { site: Site | null; sites: Si
     };
   }, [siteId]);
   const siteName = new Map(sites.map((s) => [s.id, s.name]));
+  const { timeframe } = useEsg();
   if (api.error) return <LoadError what="inspections" error={api.error} retry={api.reload} />;
 
   // All sites = every site inside the ESG filter.
-  const inspections = site
-    ? api.inspections
-    : api.inspections.filter((i) => siteName.has(i.siteId));
-  // Sites with no inspection in the last 30 days (only meaningful for all sites).
+  const allInSites = site ? api.inspections : api.inspections.filter((i) => siteName.has(i.siteId));
+  // The list follows the filter period (FY or custom range).
+  const inspections = allInSites.filter((i) => inPeriod(timeframe, i.inspectedOn));
+  // Sites with no inspection in the last 30 days (only meaningful for all sites) —
+  // always counted from today, whatever the period.
   const cutoff = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
   const stale = site
     ? []
-    : sites.filter((s) => !inspections.some((i) => i.siteId === s.id && i.inspectedOn >= cutoff));
+    : sites.filter((s) => !allInSites.some((i) => i.siteId === s.id && i.inspectedOn >= cutoff));
 
   return (
     <div className="space-y-3">
@@ -137,7 +140,14 @@ export function InspectionsPanel({ site, sites }: { site: Site | null; sites: Si
         </div>
       ) : inspections.length === 0 ? (
         <PanelCard>
-          <EmptyState icon={ClipboardCheck} title="No inspections recorded yet" />
+          <EmptyState
+            icon={ClipboardCheck}
+            title={
+              allInSites.length === 0
+                ? "No inspections recorded yet"
+                : `No inspections in ${timeframe.label}`
+            }
+          />
         </PanelCard>
       ) : (
         <ul className="space-y-1.5">

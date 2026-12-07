@@ -17,8 +17,8 @@ import { ReviewQueue, useReviewQueue } from "../sites/ReviewQueue";
 /**
  * Review (plan Phase 4.1): one place to check what others submitted.
  * One step, decided 2026-11-25 — documents: verify / reject; monthly data:
- * approve / return. Phase 1: the Admin may approve their own work; it is
- * recorded as self-approved unless Setup → Alerts blocks self-approval.
+ * approve / return. Maker-checker (always on): the person who submitted a
+ * month cannot approve it — a second person must.
  */
 type ReviewView = "documents" | "monthly";
 
@@ -50,7 +50,7 @@ export function ReviewTab() {
           <h2 className="text-[16px] font-semibold tracking-tight">Review</h2>
           <p className="text-[12px] text-muted-foreground">
             {view === "documents"
-              ? "Uploaded compliance documents waiting to be verified or rejected, longest waiting first."
+              ? "Uploaded legal documents waiting to be verified or rejected, longest waiting first."
               : "Monthly data submitted in the ESG Data Portal, waiting for review / approval. Only approved months count in reports."}
           </p>
         </div>
@@ -180,6 +180,9 @@ function MonthlyReviewCard({
   const [returning, setReturning] = useState(false);
   const [reason, setReason] = useState("");
   const waiting = entry.submittedAt ? Math.max(0, daysSince(entry.submittedAt)) : 0;
+  const { access } = useEsg();
+  // maker-checker: the submitter cannot approve their own month
+  const mine = !!access.me && entry.submittedBy === access.me;
 
   const run = async (kind: "approve" | "return") => {
     setBusy(kind);
@@ -207,7 +210,12 @@ function MonthlyReviewCard({
             {site} · {periodLabel(entry.period)}
           </div>
           <div className="text-[12px] text-muted-foreground">
-            Submitted{entry.submittedByName ? ` by ${entry.submittedByName}` : ""}
+            Submitted
+            {mine
+              ? " by you — someone else must approve it"
+              : entry.submittedByName
+                ? ` by ${entry.submittedByName}`
+                : ""}
             {entry.submittedAt
               ? ` · waiting ${waiting === 0 ? "since today" : `${waiting} day${waiting === 1 ? "" : "s"}`}`
               : ""}
@@ -226,7 +234,12 @@ function MonthlyReviewCard({
               </Button>
             </Can>
             <Can perm="data.approve">
-              <Button size="sm" onClick={() => run("approve")} disabled={!!busy}>
+              <Button
+                size="sm"
+                onClick={() => run("approve")}
+                disabled={!!busy || mine}
+                title={mine ? "You submitted this month — someone else must approve it" : undefined}
+              >
                 {busy === "approve" ? (
                   <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                 ) : (

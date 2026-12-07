@@ -22,7 +22,13 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { PersonPicker } from "./PersonPicker";
-import { teamRolesOf, type SiteDraft, type SiteStage, type TeamRole } from "@/lib/esg-sites";
+import {
+  libraryItems,
+  teamRolesOf,
+  type SiteDraft,
+  type SiteStage,
+  type TeamRole,
+} from "@/lib/esg-sites";
 import { useSiteOpsSites, type SiteOpsSite } from "@/lib/esg-siteops";
 import { useEsg } from "../primitives";
 
@@ -147,7 +153,7 @@ export function OnboardSiteWizard({
   };
   const extraCandidates = useMemo(
     () =>
-      state.items.filter(
+      libraryItems(state.items).filter(
         (i) => i.active && i.scope === "site" && !applicable.some((a) => a.id === i.id),
       ),
     [state.items, applicable],
@@ -195,7 +201,7 @@ export function OnboardSiteWizard({
     }
     const count = applicable.length + extra.length;
     toast.success(`${site.name} added to ESG`, {
-      description: `${count} compliances added to its checklist${
+      description: `${count} legal items added to its checklist${
         Object.keys(excluded).length
           ? `, ${Object.keys(excluded).length} marked not applicable`
           : ""
@@ -225,7 +231,7 @@ export function OnboardSiteWizard({
         <DialogHeader>
           <DialogTitle>Add site to ESG</DialogTitle>
           <DialogDescription>
-            Pick a site from SiteOps and set its type. The type decides which compliances go on the
+            Pick a site from SiteOps and set its type. The type decides which legal items go on the
             site's checklist.
           </DialogDescription>
         </DialogHeader>
@@ -425,7 +431,7 @@ export function OnboardSiteWizard({
                     <div className="text-[14px] font-semibold">{t.label}</div>
                     <div className="mt-1 text-[12px] text-muted-foreground">{t.description}</div>
                     <div className="num mt-3 text-[12px] font-medium text-primary">
-                      {n} compliances apply
+                      {n} legal items apply
                     </div>
                   </button>
                 );
@@ -454,7 +460,7 @@ export function OnboardSiteWizard({
                     {activeTypes.map((t) => t.label).join(" + ")}
                   </div>
                   <div className="mt-1 text-[12px] text-muted-foreground">
-                    Both apply — e.g. an existing site being expanded. Gets the compliances of every
+                    Both apply — e.g. an existing site being expanded. Gets the legal items of every
                     type.
                   </div>
                   <div className="num mt-3 text-[12px] font-medium text-primary">
@@ -464,7 +470,7 @@ export function OnboardSiteWizard({
                         activeTypes.slice(1).map((t) => t.id),
                       ).length
                     }{" "}
-                    compliances apply
+                    legal items apply
                   </div>
                 </button>
               )}
@@ -510,7 +516,7 @@ export function OnboardSiteWizard({
         {step === 2 && (
           <div className="space-y-3">
             <p className="text-[12px] text-muted-foreground">
-              Each compliance is owned by one of these people; anything without a person here goes
+              Each legal item is owned by one of these people; anything without a person here goes
               to the ESG owner. Roles marked * are required. Remove roles this site does not have
               (×), or add the ones it needs.
             </p>
@@ -673,7 +679,7 @@ export function OnboardSiteWizard({
             {extraCandidates.length > 0 && (
               <div className="rounded-lg border border-dashed border-border/70 p-3">
                 <div className="text-[12px] font-medium">
-                  Add compliances outside this site type
+                  Add legal items outside this site type
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {extraCandidates.map((it) => {

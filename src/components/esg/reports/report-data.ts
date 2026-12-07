@@ -285,7 +285,7 @@ export function buildSiteReport(
         diesel: r2(m.derived.dieselSavedLitres, 0),
         co2Avoided: r2(m.derived.co2AvoidedT),
         co2Emitted: r2(m.derived.co2EmittedT),
-        netCo2: r2(m.derived.netCo2T),
+        netCo2: r2(m.derived.netCo2EmittedT),
         trees: r2(m.derived.treesEquivalent, 0),
       })),
       inspections: insp.map((i) => ({
@@ -365,7 +365,7 @@ export function exportReportXlsx(
       Site: r.site.name,
       Company: r.site.companyName ?? "",
       Type: r.type,
-      "Compliance %": r.compliance.pct,
+      "Legal %": r.compliance.pct,
       "Items in force": `${r.compliance.done} of ${r.compliance.total}`,
       "Needs action": r.compliance.needsAction,
       "Lifecycle step": r.lifecycle.now + (r.lifecycle.overdue ? " (overdue)" : ""),
@@ -383,12 +383,12 @@ export function exportReportXlsx(
       "Diesel saved L": r2(r.monitoring.totals.dieselSavedLitres, 0),
       "CO2 avoided t": r2(r.monitoring.totals.co2AvoidedT),
       "CO2 emitted t (Scope 2)": r2(r.monitoring.totals.co2EmittedT),
-      "Net CO2 avoided t": r2(r.monitoring.totals.netCo2T),
+      "Net CO2 emitted t (Scope 2 - avoided)": r2(r.monitoring.totals.netCo2EmittedT),
       "Last EHS inspection": r.monitoring.lastInspection,
       "Open grievances / incidents": r.monitoring.openTracked,
     })),
   );
-  add("Compliance", [
+  add("Legal", [
     ...reports.flatMap((r) =>
       r.compliance.lines.map((l) => ({ "Site / company": r.site.name, ...cap(l) })),
     ),
@@ -429,7 +429,7 @@ export function exportReportXlsx(
 
 const HEADERS: Record<string, string> = {
   branch: "Branch",
-  item: "Compliance",
+  item: "Legal",
   authority: "Authority",
   status: "Status",
   refNo: "Ref no",
@@ -465,7 +465,7 @@ const HEADERS: Record<string, string> = {
   diesel: "Diesel saved L",
   co2Avoided: "CO2 avoided t",
   co2Emitted: "CO2 emitted t (Scope 2)",
-  netCo2: "Net CO2 avoided t",
+  netCo2: "Net CO2 emitted t (Scope 2 - avoided)",
   trees: "Trees equivalent",
   inspector: "Inspector",
   checked: "Checks",

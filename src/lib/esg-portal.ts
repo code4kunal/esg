@@ -54,8 +54,11 @@ export type PortalSite = {
   updatedAt?: string | null;
   updatedByName?: string | null;
   submittedAt?: string | null;
+  /** Username of who submitted / reviewed — maker-checker: they can't approve it. */
+  submittedBy?: string | null;
   submittedByName?: string | null;
   reviewedAt?: string | null;
+  reviewedBy?: string | null;
   reviewedByName?: string | null;
   approvedAt?: string | null;
   approvedByName?: string | null;
@@ -100,7 +103,7 @@ export const OWNER_ROLE_LABEL: Record<string, string> = {
   project_manager: "Project manager",
   hse: "HSE officer",
   esg: "ESG owner",
-  legal: "Compliance / legal",
+  legal: "Legal",
   hr: "HR / people",
   operations: "Energy / operations",
   finance: "Finance",

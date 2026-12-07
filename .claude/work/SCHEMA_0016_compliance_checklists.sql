@@ -45,7 +45,7 @@ inserted AS (
   FROM items i
   JOIN compliance_categories c ON lower(c.name) = i.cat
   JOIN compliance_subcategories s ON s.category_id = c.id AND s.name = 'Statutory returns & verification'
-  ON CONFLICT (subcategory_id, name) DO NOTHING
+  ON CONFLICT DO NOTHING  -- no target: works with 0026's partial unique index too
   RETURNING id
 )
 INSERT INTO compliance_item_site_types (item_id, site_type_id)

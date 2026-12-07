@@ -1,15 +1,17 @@
 import { Fragment, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fmtFigure, getMonthly, type MonthlyReport } from "@/lib/esg-reports";
+import { fmtFigure, getMonthly, type MonthlyReport, type MonthWindow } from "@/lib/esg-reports";
 import { PanelCard } from "../primitives";
 import { Coverage } from "./ReportCoverageCard";
 
 /**
- * Reports → Month-wise: the same figures the AMR / BRSR use, April to March,
- * with the FY total. Read-only; changed figures only apply to the annual files.
+ * Reports → Month-wise: the same figures the AMR / BRSR use, month by month
+ * for the FY (April to March) or the filter's custom range, with the total.
+ * Read-only; changed figures only apply to the annual files.
  */
-export function MonthlyReportView({ fy, siteIds }: { fy: number; siteIds: string[] }) {
+export function MonthlyReportView({ window, siteIds }: { window: MonthWindow; siteIds: string[] }) {
+  const { custom, fy, from, to, label } = window;
   const [data, setData] = useState<MonthlyReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -19,7 +21,7 @@ export function MonthlyReportView({ fy, siteIds }: { fy: number; siteIds: string
     let live = true;
     setLoading(true);
     setError(null);
-    getMonthly(fy, siteKey ? siteKey.split(",") : [])
+    getMonthly({ custom, fy, from, to, label }, siteKey ? siteKey.split(",") : [])
       .then((d) => live && setData(d))
       .catch((e) => {
         if (!live) return;
@@ -30,7 +32,7 @@ export function MonthlyReportView({ fy, siteIds }: { fy: number; siteIds: string
     return () => {
       live = false;
     };
-  }, [fy, siteKey]);
+  }, [custom, fy, from, to, label, siteKey]);
 
   if (error) return <PanelCard className="p-4 text-[12.5px] text-destructive">{error}</PanelCard>;
   if (!data)

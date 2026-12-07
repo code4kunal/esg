@@ -30,7 +30,7 @@ import type { TrainingWorkflow } from "@/lib/esg-training";
 import type { MonitoringWorkflow } from "@/lib/esg-monitoring";
 import type { MastersWorkflow } from "@/lib/esg-masters";
 import type { Site, SitesWorkflow } from "@/lib/esg-sites";
-import type { EsgFilter } from "@/lib/esg-filter";
+import type { EsgFilter, FilterPeriod } from "@/lib/esg-filter";
 import type { Investor, InvestorList } from "@/lib/esg-investors";
 
 /* ------------------------------- ESG context ------------------------------- */
@@ -75,6 +75,8 @@ export type EsgCtx = {
   /** The ESG-wide Project / Site / FY filter (EsgFilterBar). */
   filter: EsgFilter;
   setFilter: (f: EsgFilter) => void;
+  /** The filter's months — the FY or the custom from/to range — worked out once. */
+  timeframe: FilterPeriod;
   /** Active sites inside the filter (and the investor view), by name. */
   scopedSites: Site[];
   /** Setup → Investors. */

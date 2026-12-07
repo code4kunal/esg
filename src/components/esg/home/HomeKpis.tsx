@@ -1,19 +1,19 @@
 import { Loader2 } from "lucide-react";
+import type { FilterPeriod } from "@/lib/esg-filter";
 import type { MonthlyReport } from "@/lib/esg-reports";
-import { fyLabel } from "@/lib/esg-reports";
 import { fmtIn } from "@/lib/esg-home";
 import { PanelCard } from "../primitives";
 
 /** FY figures from submitted data book months (GET /reports/monthly → total). */
 export function HomeKpis({
-  fy,
+  period,
   data,
   loading,
   error,
   approvedOnly,
 }: {
   approvedOnly?: boolean;
-  fy: number;
+  period: FilterPeriod;
   data: MonthlyReport | null;
   loading: boolean;
   error: string | null;
@@ -51,9 +51,9 @@ export function HomeKpis({
   ];
 
   return (
-    <section aria-label={`${fyLabel(fy)} figures`}>
+    <section aria-label={`${period.label} figures`}>
       <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-[13px] font-semibold">{fyLabel(fy)} so far</h3>
+        <h3 className="text-[13px] font-semibold">{period.label} so far</h3>
         <span className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
           {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
           {error

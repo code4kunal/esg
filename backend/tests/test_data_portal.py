@@ -98,7 +98,8 @@ async def test_portal_entry_sources_and_snapshot(async_client, db_conn):
     )
     assert resp.status_code == 409
 
-    resp = await async_client.post(_url(site, tail="/approve"), headers=h)
+    checker = await _admin(async_client, db_conn, "esg.checker")
+    resp = await async_client.post(_url(site, tail="/approve"), headers=checker)
     assert resp.status_code == 200 and resp.json()["status"] == "approved"
     hist = (
         await async_client.get(f"{API}/data-portal/history?from=2026-01&to=2026-12", headers=h)
@@ -142,11 +143,17 @@ async def test_two_step_review(async_client, db_conn):
         f"{API}/masters/alert-settings", headers=h, json={"twoStepReview": True}
     )
     assert resp.status_code == 200, resp.text
-    resp = await async_client.post(_url(site, tail="/approve"), headers=h)
+    reviewer = await _admin(async_client, db_conn, "esg.reviewer")
+    approver = await _admin(async_client, db_conn, "esg.approver")
+    resp = await async_client.post(_url(site, tail="/approve"), headers=approver)
     assert resp.status_code == 409 and "review" in resp.text
-    resp = await async_client.post(_url(site, tail="/review"), headers=h)
+    # the submitter cannot review their own month
+    assert (await async_client.post(_url(site, tail="/review"), headers=h)).status_code == 403
+    resp = await async_client.post(_url(site, tail="/review"), headers=reviewer)
     assert resp.status_code == 200 and resp.json()["status"] == "reviewed"
-    resp = await async_client.post(_url(site, tail="/approve"), headers=h)
+    # the reviewer cannot also approve it
+    assert (await async_client.post(_url(site, tail="/approve"), headers=reviewer)).status_code == 403
+    resp = await async_client.post(_url(site, tail="/approve"), headers=approver)
     assert resp.status_code == 200 and resp.json()["status"] == "approved"
     # returned from approved: back to editable, data book reopened
     resp = await async_client.post(

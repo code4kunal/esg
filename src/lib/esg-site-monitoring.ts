@@ -30,7 +30,8 @@ export type Derived = {
   pm10Kg: number | null;
   treesEquivalent: number | null;
   co2EmittedT: number | null;
-  netCo2T: number | null;
+  /** Net CO₂ emitted = CO₂ emitted (Scope 2) − CO₂ avoided; negative = more avoided. */
+  netCo2EmittedT: number | null;
 };
 
 export const MONTH_FIELDS = [
@@ -66,7 +67,7 @@ export const DERIVED_FIELDS: { key: DerivedNumKey; label: string; unit: string; 
   { key: "pm10Kg", label: "PM10 reduced", unit: "kg", dp: 3 },
   { key: "treesEquivalent", label: "Trees equivalent", unit: "nos", dp: 0 },
   { key: "co2EmittedT", label: "CO₂ emitted (Scope 2)", unit: "t", dp: 2 },
-  { key: "netCo2T", label: "Net CO₂ avoided", unit: "t", dp: 2 },
+  { key: "netCo2EmittedT", label: "Net CO₂ emitted", unit: "t", dp: 2 },
 ];
 
 export type DataBookMonth = Record<MonthFieldKey, number | null> & {
@@ -875,7 +876,7 @@ export function deriveLocal(
     pm10Kg: pm25 != null && ok("pm25_share") ? pm25 / f.pm25_share : null,
     treesEquivalent: co2 != null && ok("trees_per_tco2") ? co2 * f.trees_per_tco2 : null,
     co2EmittedT: emitted,
-    netCo2T: co2 != null && emitted != null ? co2 - emitted : null,
+    netCo2EmittedT: co2 != null && emitted != null ? emitted - co2 : null,
   };
 }
 

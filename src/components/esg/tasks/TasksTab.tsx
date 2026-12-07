@@ -188,7 +188,7 @@ export function TasksTab({ initialSub }: { initialSub?: string }) {
           <h2 className="text-[16px] font-semibold tracking-tight">Tasks</h2>
           <p className="text-[12px] text-muted-foreground">
             {view === "compliance"
-              ? "Compliance documents to upload, renew or verify across all sites, most urgent first."
+              ? "Legal documents to upload, renew or verify across all sites, most urgent first."
               : view === "lifecycle"
                 ? "Each site's next lifecycle step — screening, ESDD/ESIA, risk category, ESAP/ESMP, implementation — then monitoring due (data book, inspection, risk review)."
                 : view === "actions"
@@ -204,8 +204,8 @@ export function TasksTab({ initialSub }: { initialSub?: string }) {
             {
               key: "compliance",
               label: openCompliance
-                ? `Compliance (${openCompliance}${escalated ? ` · ${escalated} escalated` : ""})`
-                : "Compliance",
+                ? `Legal (${openCompliance}${escalated ? ` · ${escalated} escalated` : ""})`
+                : "Legal",
             },
             {
               key: "lifecycle",
@@ -372,7 +372,7 @@ function ComplianceTasks({ tasks }: { tasks: Task[] }) {
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search compliance, authority, site or owner"
+            placeholder="Search legal, authority, site or owner"
             className="h-9 pl-8 text-[12.5px]"
             aria-label="Search tasks"
           />
@@ -402,7 +402,7 @@ function ComplianceTasks({ tasks }: { tasks: Task[] }) {
           <EmptyState
             icon={CheckCircle2}
             title="Nothing to do"
-            hint="Every compliance on every site is valid or not due yet."
+            hint="Every legal item on every site is valid or not due yet."
           />
         </div>
       ) : rows.length === 0 ? (

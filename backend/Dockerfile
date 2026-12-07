@@ -43,6 +43,7 @@ COPY .claude/work/SCHEMA_0022_siteops_access.sql ./.claude/work/SCHEMA_0022_site
 COPY .claude/work/SCHEMA_0023_site_both_types.sql ./.claude/work/SCHEMA_0023_site_both_types.sql
 COPY .claude/work/SCHEMA_0024_org_roles.sql ./.claude/work/SCHEMA_0024_org_roles.sql
 COPY .claude/work/SCHEMA_0025_team_roles.sql ./.claude/work/SCHEMA_0025_team_roles.sql
+COPY .claude/work/SCHEMA_0026_company_docs.sql ./.claude/work/SCHEMA_0026_company_docs.sql
 RUN cd backend && uv sync --no-dev --locked
 
 WORKDIR /app/backend

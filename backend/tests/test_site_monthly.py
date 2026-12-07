@@ -156,26 +156,32 @@ async def _submitted(client, db_conn, h) -> tuple[str, dict]:
 
 
 @pytest.mark.asyncio
-async def test_review_queue_approve_and_self_approval_flag(async_client, db_conn):
+async def test_review_queue_approve_by_second_person(async_client, db_conn):
     h = await _admin(async_client, db_conn)
     site, _ = await _submitted(async_client, db_conn, h)
+    checker = await _admin(async_client, db_conn, "esg.checker")
 
     queue = (await async_client.get(f"{API}/monthly-data/review-queue", headers=h)).json()
     assert [e["siteId"] for e in queue["entries"]] == [site]
     assert len(queue["indicators"]) == 2
 
+    # Maker-checker: the person who submitted cannot approve.
     resp = await async_client.post(_url(site, tail="/approve"), headers=h)
+    assert resp.status_code == 403
+
+    resp = await async_client.post(_url(site, tail="/approve"), headers=checker)
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["status"] == "approved"
-    assert body["selfApproved"] is True  # same admin submitted and approved (Phase 1)
+    assert body["selfApproved"] is False
+    assert body["submittedBy"] == "esg.admin"
     assert body["approvedAt"] is not None
 
     # Gone from the queue; approved is locked; can't approve twice.
     queue = (await async_client.get(f"{API}/monthly-data/review-queue", headers=h)).json()
     assert queue["entries"] == []
     assert (await async_client.put(_url(site), headers=h, json={"values": {}})).status_code == 409
-    assert (await async_client.post(_url(site, tail="/approve"), headers=h)).status_code == 409
+    assert (await async_client.post(_url(site, tail="/approve"), headers=checker)).status_code == 409
 
     # An approved month can still be returned to fix it; approval is cleared.
     resp = await async_client.post(
@@ -187,12 +193,13 @@ async def test_review_queue_approve_and_self_approval_flag(async_client, db_conn
 
 
 @pytest.mark.asyncio
-async def test_block_self_approval_setting(async_client, db_conn):
+async def test_self_approval_cannot_be_switched_on(async_client, db_conn):
     h = await _admin(async_client, db_conn)
     site, _ = await _submitted(async_client, db_conn, h)
 
+    # The old Setup switch is ignored: maker-checker is always enforced.
     resp = await async_client.put(
-        f"{API}/masters/alert-settings", headers=h, json={"blockSelfApproval": True}
+        f"{API}/masters/alert-settings", headers=h, json={"blockSelfApproval": False}
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["blockSelfApproval"] is True
