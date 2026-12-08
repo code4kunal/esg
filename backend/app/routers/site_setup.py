@@ -286,6 +286,13 @@ async def _push_item(session, item_id: uuid.UUID, scope: str) -> int:
 @router.get("/site-setup/state")
 async def get_state(session: Db, principal: Can_site_view):
     """Everything the Sites and Setup screens need, in one read."""
+    return await build_state(session, principal.site_filter())
+
+
+async def build_state(session: AsyncSession, allowed: list[uuid.UUID] | None) -> dict:
+    """The /site-setup/state payload for the sites in `allowed` (None = every
+    site). Also read by the escalation job (services/escalation.py), so the
+    emails and the Tasks screen work from the very same rows."""
     site_types = await _rows(
         session,
         "SELECT id, key, label, description, assessment_path, active "
@@ -313,7 +320,6 @@ async def get_state(session: Db, principal: Can_site_view):
     company_types = await _rows(
         session, "SELECT * FROM esg_company_types ORDER BY sort, label"
     )
-    allowed = principal.site_filter()
     # Custom items of sites (or companies) this person cannot see stay hidden.
     allowed_set = None if allowed is None else {str(x) for x in allowed}
     items = [

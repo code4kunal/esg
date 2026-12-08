@@ -283,6 +283,7 @@ function GrantForm({
               }
               onChange={setPerson}
               placeholder="Search name, code or email"
+              esgOnly={false}
             />
           </div>
         )}
