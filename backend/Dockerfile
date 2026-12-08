@@ -44,6 +44,7 @@ COPY .claude/work/SCHEMA_0023_site_both_types.sql ./.claude/work/SCHEMA_0023_sit
 COPY .claude/work/SCHEMA_0024_org_roles.sql ./.claude/work/SCHEMA_0024_org_roles.sql
 COPY .claude/work/SCHEMA_0025_team_roles.sql ./.claude/work/SCHEMA_0025_team_roles.sql
 COPY .claude/work/SCHEMA_0026_company_docs.sql ./.claude/work/SCHEMA_0026_company_docs.sql
+COPY .claude/work/SCHEMA_0027_email_alerts.sql ./.claude/work/SCHEMA_0027_email_alerts.sql
 RUN cd backend && uv sync --no-dev --locked
 
 WORKDIR /app/backend

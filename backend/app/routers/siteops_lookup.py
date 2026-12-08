@@ -13,6 +13,7 @@ for people who manage access or add / edit sites.
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated, Any
 
 import httpx
@@ -20,6 +21,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.config import get_settings
 from app.core.security import Principal, get_current_principal
+from app.services.siteops_directory import SiteOpsUnavailable, load_directory
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/siteops", tags=["siteops"])
 
@@ -75,14 +79,41 @@ async def users(
     principal: Can_pick,
     site_id: Annotated[str | None, Query(alias="siteId", max_length=100)] = None,
     search: Annotated[str | None, Query(max_length=100)] = None,
+    esg_only: Annotated[bool, Query(alias="esgOnly")] = False,
 ):
+    """esgOnly=true (owner / team pickers): only people whose SiteOps role
+    carries an ESG permission — they are the only ones ESG ever emails. If
+    SiteOps roles cannot be read, the full list comes back with
+    esgOnly=false so picking still works."""
     params: dict[str, str] = {"is_active": "true", "pagination": "false"}
     if site_id:
         params["site_id"] = site_id
     if search:
         params["search"] = search
     async with httpx.AsyncClient(timeout=30) as client:
-        return {"data": _rows(await _get(client, "/users/", params))}
+        rows = _rows(await _get(client, "/users/", params))
+        if not esg_only:
+            return {"data": rows, "esgOnly": False}
+        try:
+            directory = await load_directory(client)
+        except SiteOpsUnavailable as exc:
+            logger.warning("esgOnly picker fell back to every user: %s", exc)
+            return {"data": rows, "esgOnly": False}
+    keep = [u for u in rows if directory.has_esg_roles(_role_names(u))]
+    return {"data": keep, "esgOnly": True}
+
+
+def _role_names(u: Any) -> list[str]:
+    if not isinstance(u, dict):
+        return []
+    out = []
+    for r in u.get("roles") or []:
+        name = r.get("name") if isinstance(r, dict) else r
+        if name:
+            out.append(str(name))
+    if u.get("role") and not out:
+        out.append(str(u["role"]))
+    return out
 
 
 @router.get("/sites")

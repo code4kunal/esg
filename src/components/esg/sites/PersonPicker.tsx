@@ -10,6 +10,11 @@ import { useSiteOpsPeople, type SiteOpsPerson } from "@/lib/esg-siteops";
  * Pick a SiteOps user as an owner. Lists the people mapped to the site first;
  * typing searches everyone in SiteOps. Returns id + name — owners are stored
  * as a SiteOps user id with a name snapshot.
+ *
+ * `esgOnly` (default on): only people whose SiteOps role carries an ESG
+ * permission — owners and team members get ESG's escalation emails, and
+ * unrelated users (e.g. other project managers) must not. Users & access turns
+ * it off: that is where someone is given ESG access in the first place.
  */
 export function PersonPicker({
   id,
@@ -18,6 +23,7 @@ export function PersonPicker({
   valueName,
   onChange,
   placeholder = "Select person",
+  esgOnly = true,
 }: {
   id?: string;
   siteopsSiteId?: string;
@@ -25,10 +31,16 @@ export function PersonPicker({
   valueName?: string;
   onChange: (person: SiteOpsPerson) => void;
   placeholder?: string;
+  esgOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const { people, error, loading } = useSiteOpsPeople(siteopsSiteId, q, open);
+  const {
+    people,
+    error,
+    loading,
+    esgOnly: narrowed,
+  } = useSiteOpsPeople(siteopsSiteId, q, open, esgOnly);
 
   return (
     <Popover
@@ -86,8 +98,12 @@ export function PersonPicker({
           ) : people.length === 0 ? (
             <li className="px-3 py-2 text-[12px] text-muted-foreground">
               {q.trim().length < 2
-                ? "No users on this site — type to search everyone."
-                : "No one matches."}
+                ? narrowed
+                  ? "No one with ESG access on this site — type to search everyone with ESG access."
+                  : "No users on this site — type to search everyone."
+                : narrowed
+                  ? "No one with ESG access matches. Give them an ESG role in SiteOps first."
+                  : "No one matches."}
             </li>
           ) : (
             people.map((p, i) => {
@@ -141,6 +157,11 @@ export function PersonPicker({
             })
           )}
         </ul>
+        {narrowed && (
+          <p className="border-t border-border/60 px-3 py-1.5 text-[11px] text-muted-foreground">
+            Only people with ESG access in SiteOps are listed — they get ESG task emails.
+          </p>
+        )}
       </PopoverContent>
     </Popover>
   );

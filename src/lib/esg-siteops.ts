@@ -31,21 +31,27 @@ import { ESG_DATA_SOURCE, esgApi } from "./esg-api";
  */
 const viaEsg = ESG_DATA_SOURCE === "api";
 
+/** `esgOnly`: true when the list was narrowed to people with ESG access. */
+type UsersResult = { rows: SiteOpsUserItem[]; esgOnly: boolean };
+
 async function fetchSiteOpsUsers(
-  opts: { siteId?: string; search?: string } = {},
-): Promise<SiteOpsUserItem[]> {
+  opts: { siteId?: string; search?: string; esgOnly?: boolean } = {},
+): Promise<UsersResult> {
   if (viaEsg) {
     const q = new URLSearchParams();
     if (opts.siteId) q.set("siteId", opts.siteId);
     if (opts.search) q.set("search", opts.search);
+    if (opts.esgOnly) q.set("esgOnly", "true");
     try {
-      const r = await esgApi.get<{ data: unknown[] }>(`/siteops/users?${q.toString()}`);
-      return mapSiteOpsUsers(r.data ?? []);
+      const r = await esgApi.get<{ data: unknown[]; esgOnly?: boolean }>(
+        `/siteops/users?${q.toString()}`,
+      );
+      return { rows: mapSiteOpsUsers(r.data ?? []), esgOnly: !!r.esgOnly };
     } catch {
       /* fall back to the person's own SiteOps login */
     }
   }
-  return fetchUsersDirect(opts);
+  return { rows: await fetchUsersDirect(opts), esgOnly: false };
 }
 
 async function fetchSitesDropdown(): Promise<SiteDropdownItem[]> {
@@ -200,12 +206,15 @@ export function useSiteOpsPeople(
   siteopsSiteId: string | undefined,
   search: string,
   enabled = true,
+  /** Only people with ESG access in SiteOps (owner / team pickers). */
+  esgOnly = false,
 ) {
   const [onSite, setOnSite] = useState<SiteOpsPerson[]>([]);
   const [found, setFound] = useState<SiteOpsPerson[]>([]);
   const [source, setSource] = useState<SiteOpsSource>("siteops");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [narrowed, setNarrowed] = useState(false);
 
   // Users mapped to the site (sample sites have no SiteOps id → skip).
   useEffect(() => {
@@ -214,9 +223,10 @@ export function useSiteOpsPeople(
     const real = siteopsSiteId && !siteopsSiteId.startsWith("sample-");
     setLoading(true);
     setError(null);
-    fetchSiteOpsUsers(real ? { siteId: siteopsSiteId } : {})
-      .then((rows) => {
+    fetchSiteOpsUsers(real ? { siteId: siteopsSiteId, esgOnly } : { esgOnly })
+      .then(({ rows, esgOnly: applied }) => {
         if (!live) return;
+        setNarrowed(applied);
         setOnSite(
           rows.map((u) => ({
             id: u.id,
@@ -238,7 +248,7 @@ export function useSiteOpsPeople(
     return () => {
       live = false;
     };
-  }, [siteopsSiteId, enabled]);
+  }, [siteopsSiteId, enabled, esgOnly]);
 
   // Anyone in SiteOps matching the search (debounced).
   const needle = search.trim();
@@ -249,8 +259,8 @@ export function useSiteOpsPeople(
     }
     let live = true;
     const t = setTimeout(() => {
-      fetchSiteOpsUsers({ search: needle })
-        .then((rows) => {
+      fetchSiteOpsUsers({ search: needle, esgOnly })
+        .then(({ rows }) => {
           if (!live) return;
           setFound(
             rows.map((u) => ({
@@ -269,7 +279,7 @@ export function useSiteOpsPeople(
       live = false;
       clearTimeout(t);
     };
-  }, [needle, enabled, source]);
+  }, [needle, enabled, source, esgOnly]);
 
   const q = needle.toLowerCase();
   const match = (p: SiteOpsPerson) =>
@@ -279,5 +289,5 @@ export function useSiteOpsPeople(
     seen.has(p.id) ? false : (seen.add(p.id), true),
   );
 
-  return { people, source, loading, error };
+  return { people, source, loading, error, esgOnly: narrowed };
 }

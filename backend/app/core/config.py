@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     S3_PRESIGN_EXPIRES_SECONDS: int = 3600
     S3_MAX_UPLOAD_BYTES: int = 200 * 1024 * 1024  # 200 MiB
 
+    # Escalation email is sent by the SiteOps email engine with the service
+    # key above (EA_PLATFORM_BASE_URL + /notifications/internal/events), so
+    # ESG keeps no mailbox password.
+    # Links in the emails point here.
+    ESG_APP_URL: str = "https://esg.transvolt.in"
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]

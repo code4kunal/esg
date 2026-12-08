@@ -6,6 +6,8 @@ import { DataSourceNotice } from "../sites/SitesTab";
 import { CategoriesPanel } from "./CategoriesPanel";
 import { ComplianceListPanel } from "./ComplianceListPanel";
 import { AlertsPanel } from "./AlertsPanel";
+import { EmailAlertsPanel } from "./EmailAlertsPanel";
+import { ESG_DATA_SOURCE } from "@/lib/esg-api";
 import { InvestorsPanel } from "./InvestorsPanel";
 import { InspectionChecklistPanel } from "./InspectionChecklistPanel";
 import { UsersAccessPanel } from "./UsersAccessPanel";
@@ -183,7 +185,13 @@ export function SetupTab() {
         {step === "team" && <TeamRolesPanel />}
         {step === "categories" && <CategoriesPanel />}
         {step === "compliances" && <ComplianceListPanel />}
-        {step === "alerts" && <AlertsPanel />}
+        {step === "alerts" && (
+          <div className="space-y-4">
+            <AlertsPanel />
+            {/* Email needs the backend and an ESG Admin (it holds the mailbox). */}
+            {ESG_DATA_SOURCE === "api" && access.can("master.alerts.edit") && <EmailAlertsPanel />}
+          </div>
+        )}
         {step === "inspection" && <InspectionChecklistPanel />}
         {step === "investors" && <InvestorsPanel />}
         {step === "access" && <UsersAccessPanel />}

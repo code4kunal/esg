@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager
 import logging
 import math
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI
@@ -20,30 +20,31 @@ from starlette.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.db.session import get_db
-from app.services.permission_sync import sync_permissions_to_siteops
 from app.routers import (
     access,
     aggregation,
     alert_settings,
-    data_portal,
     audits,
     compliance,
+    data_portal,
+    email_settings,
+    escalations,
     esms,
     indicators,
+    inspection_checklist,
+    investors,
     masters,
     monitoring,
     org,
     policies,
     rbac,
-    inspection_checklist,
-    investors,
     reports,
     site_actions,
     site_assurance,
-    site_imports,
     site_findings,
-    site_monitoring,
+    site_imports,
     site_lifecycle,
+    site_monitoring,
     site_monthly,
     site_setup,
     siteops_lookup,
@@ -51,6 +52,7 @@ from app.routers import (
     vendors,
 )
 from app.routers import auth as auth_router
+from app.services.permission_sync import sync_permissions_to_siteops
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("esg_command")
@@ -226,6 +228,8 @@ app.include_router(vendors.router, prefix=API_PREFIX)
 app.include_router(site_setup.router, prefix=API_PREFIX)
 app.include_router(site_monthly.router, prefix=API_PREFIX)
 app.include_router(alert_settings.router, prefix=API_PREFIX)
+app.include_router(escalations.router, prefix=API_PREFIX)
+app.include_router(email_settings.router, prefix=API_PREFIX)
 app.include_router(site_lifecycle.router, prefix=API_PREFIX)
 app.include_router(site_actions.router, prefix=API_PREFIX)
 app.include_router(site_findings.router, prefix=API_PREFIX)
