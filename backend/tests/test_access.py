@@ -44,7 +44,9 @@ async def test_roles_seeded(async_client, db_conn):
     assert (
         "access.manage" in roles["admin"] and "access.manage" not in roles["esg_lead"]
     )
-    assert roles["esg_lead"] == set(body["permissions"]) - {"access.manage"}
+    # deleting a site (0028) is Admin only
+    assert roles["esg_lead"] == set(body["permissions"]) - {"access.manage", "site.delete"}
+    assert "site.delete" in roles["admin"]
     assert "monitoring.record" in roles["ohs_officer"]
     assert "lifecycle.edit" not in roles["ohs_officer"]
     assert (

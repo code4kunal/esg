@@ -130,6 +130,9 @@ assert SCHEMA_0026_SQL_PATH.is_file(), f"expected {SCHEMA_0026_SQL_PATH}"
 # Migration 0027 (escalation email logs).
 SCHEMA_0027_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0027_email_alerts.sql")
 assert SCHEMA_0027_SQL_PATH.is_file(), f"expected {SCHEMA_0027_SQL_PATH}"
+# Migration 0028 (site.delete permission).
+SCHEMA_0028_SQL_PATH = SCHEMA_SQL_PATH.with_name("SCHEMA_0028_site_delete.sql")
+assert SCHEMA_0028_SQL_PATH.is_file(), f"expected {SCHEMA_0028_SQL_PATH}"
 
 # Reference rows seeded by the migration itself (permission keys, the Admin role,
 # Greenfield/Brownfield). Kept across tests instead of truncated, so every test
@@ -233,6 +236,7 @@ def apply_schema(db_url: str, s3_container: LocalStackContainer):
         cur.execute(SCHEMA_0025_SQL_PATH.read_text(encoding="utf-8"))
         cur.execute(SCHEMA_0026_SQL_PATH.read_text(encoding="utf-8"))
         cur.execute(SCHEMA_0027_SQL_PATH.read_text(encoding="utf-8"))
+        cur.execute(SCHEMA_0028_SQL_PATH.read_text(encoding="utf-8"))
 
     os.environ["DATABASE_URL"] = db_url.replace(
         "postgresql://", "postgresql+asyncpg://"

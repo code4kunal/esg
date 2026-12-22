@@ -78,11 +78,14 @@ async def add_monitoring(client, h, site) -> None:
 
 async def _complete_all(client, h, site, category="B"):
     for step, extra in (
-        ("screening", {"decision": "go"}),
+        ("screening", {"decision": "go", "documentName": "Screening.pdf"}),
         ("assessment", {"documentName": "ESDD report.pdf"}),
-        ("risk_category", {"riskCategory": category, "notes": "consultant view"}),
+        (
+            "risk_category",
+            {"riskCategory": category, "documentName": "Risk categorisation.pdf"},
+        ),
         ("action_plan", {"documentName": "ESAP v1.xlsx"}),
-        ("implementation", {}),
+        ("implementation", {"documentName": "Implementation.pdf"}),
     ):
         if step == "assessment":
             await add_finding(client, h, site)
@@ -117,44 +120,42 @@ async def test_new_site_has_no_steps(async_client, db_conn):
 
 @pytest.mark.asyncio
 async def test_steps_run_in_order(async_client, db_conn):
+    """Each step is just its report (ESG team, 2026-12-22); risk_category also
+    takes A–D. No screening decision, findings or actions are needed."""
     h = await _admin(async_client, db_conn)
     site = await _site(async_client, h)
 
     resp = await _act(async_client, h, site, "assessment", action="start")
     assert resp.status_code == 409  # screening not done
 
-    resp = await _act(
-        async_client, h, site, "screening", action="start", notes="kick-off"
-    )
+    resp = await _act(async_client, h, site, "screening", action="start")
     assert resp.json()["steps"]["screening"]["status"] == "in_progress"
     resp = await _act(async_client, h, site, "screening", action="complete")
-    assert resp.status_code == 422  # the Go / No-Go decision is required
+    assert resp.status_code == 422 and "report" in resp.text  # report required
     resp = await _act(
-        async_client, h, site, "screening", action="complete", decision="go"
+        async_client, h, site, "screening", action="complete", documentName="Screen.pdf"
     )
+    assert resp.status_code == 200, resp.text  # no Go / No-Go decision needed
     step = resp.json()["steps"]["screening"]
-    assert (
-        step["status"] == "done" and step["notes"] == "kick-off" and step["completedAt"]
-    )
+    assert step["status"] == "done" and step["documentName"] == "Screen.pdf"
 
-    # Assessment needs the report name; risk step needs a category.
+    # Assessment: the report alone, no findings recorded.
     resp = await _act(async_client, h, site, "assessment", action="complete")
     assert resp.status_code == 422
     resp = await _act(
         async_client, h, site, "assessment", action="complete", documentName="ESIA.pdf"
     )
-    assert resp.status_code == 422  # nothing recorded from the assessment yet
-    await add_finding(async_client, h, site)
-    resp = await _act(
-        async_client, h, site, "assessment", action="complete", documentName="ESIA.pdf"
-    )
-    assert resp.status_code == 200
-    resp = await _act(async_client, h, site, "risk_category", action="complete")
-    assert resp.status_code == 422
+    assert resp.status_code == 200, resp.text
+
+    # Risk category: report + A–D; any category, no reason needed.
     resp = await _act(
         async_client, h, site, "risk_category", action="complete", riskCategory="A"
     )
-    assert resp.status_code == 422  # findings suggest D: a reason is needed for A
+    assert resp.status_code == 422  # report missing
+    resp = await _act(
+        async_client, h, site, "risk_category", action="complete", documentName="RC.pdf"
+    )
+    assert resp.status_code == 422  # category missing
     resp = await _act(
         async_client,
         h,
@@ -162,18 +163,34 @@ async def test_steps_run_in_order(async_client, db_conn):
         "risk_category",
         action="complete",
         riskCategory="A",
-        notes="lender requires A",
+        documentName="RC.pdf",
     )
+    assert resp.status_code == 200, resp.text
     assert resp.json()["riskCategory"] == "A"
+
+    # Action plan and implementation: the report alone, no actions.
+    for step, doc in (("action_plan", "ESMP.pdf"), ("implementation", "Impl.pdf")):
+        resp = await _act(async_client, h, site, step, action="complete")
+        assert resp.status_code == 422
+        resp = await _act(
+            async_client, h, site, step, action="complete", documentName=doc
+        )
+        assert resp.status_code == 200, resp.text
+    assert all(
+        s["status"] == "done" for s in resp.json()["steps"].values()
+    )
 
     # Done steps can't be completed again, and a step can't reopen past a later done one.
     resp = await _act(async_client, h, site, "screening", action="complete")
     assert resp.status_code == 409
     resp = await _act(async_client, h, site, "screening", action="reopen")
     assert resp.status_code == 409
-    resp = await _act(async_client, h, site, "risk_category", action="reopen")
+    resp = await _act(async_client, h, site, "implementation", action="reopen")
     assert resp.status_code == 200
-    assert resp.json()["steps"]["risk_category"]["revision"] == 2
+    assert resp.json()["steps"]["implementation"]["revision"] == 2
+    # a reopened step keeps its report, so it can be marked done again at once
+    resp = await _act(async_client, h, site, "implementation", action="complete")
+    assert resp.status_code == 200, resp.text
 
     resp = await _act(async_client, h, site, "nope", action="start")
     assert resp.status_code == 404

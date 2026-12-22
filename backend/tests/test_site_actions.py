@@ -10,9 +10,9 @@ from test_site_setup import API, _admin
 async def _to_plan(client, h, site):
     """Screening, assessment and risk category done — the plan can be written."""
     for step, extra in (
-        ("screening", {"decision": "go"}),
+        ("screening", {"decision": "go", "documentName": "Screen.pdf"}),
         ("assessment", {"documentName": "ESIA.pdf"}),
-        ("risk_category", {"riskCategory": "A", "notes": "lender view"}),
+        ("risk_category", {"riskCategory": "A", "documentName": "RC.pdf"}),
     ):
         if step == "assessment":
             await add_finding(client, h, site)
@@ -33,17 +33,14 @@ async def test_actions_need_risk_category(async_client, db_conn):
 
 
 @pytest.mark.asyncio
-async def test_plan_and_implementation_gates(async_client, db_conn):
+async def test_plan_and_implementation_with_actions(async_client, db_conn):
+    """Actions are still recorded and closed, but no longer gate the plan or
+    implementation steps — each is completed by its report (2026-12-22)."""
     h = await _admin(async_client, db_conn)
     site = await _site(async_client, h)
     await _to_plan(async_client, h, site)
 
-    # Every open gap needs an action before the plan is done.
     gap = await add_finding(async_client, h, site, result="gap", title="Night noise")
-    resp = await _act(
-        async_client, h, site, "action_plan", action="complete", documentName="ESMP"
-    )
-    assert resp.status_code == 422 and "1 open gap" in resp.text
     resp = await async_client.post(
         f"{API}/sites/{site}/actions",
         headers=h,
@@ -64,11 +61,6 @@ async def test_plan_and_implementation_gates(async_client, db_conn):
     assert resp.status_code == 200
     assert resp.json()["actions"] == {"total": 2, "open": 2, "overdue": 1}
 
-    # Implementation needs every action closed or dropped.
-    resp = await _act(async_client, h, site, "implementation", action="complete")
-    assert resp.status_code == 422
-    assert "2 action" in resp.text
-
     resp = await async_client.post(f"{API}/actions/{a1}/close", headers=h, json={})
     assert resp.status_code == 422  # evidence or note needed
     resp = await async_client.post(
@@ -87,6 +79,15 @@ async def test_plan_and_implementation_gates(async_client, db_conn):
     assert resp.json()["status"] == "dropped"
 
     resp = await _act(async_client, h, site, "implementation", action="complete")
+    assert resp.status_code == 422  # the implementation report is required
+    resp = await _act(
+        async_client,
+        h,
+        site,
+        "implementation",
+        action="complete",
+        documentName="Implementation.pdf",
+    )
     assert resp.status_code == 200, resp.text
     assert resp.json()["actions"] == {"total": 1, "open": 0, "overdue": 0}
 

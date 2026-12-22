@@ -420,6 +420,59 @@ async def test_manual_item_twice_conflicts(async_client, db_conn):
     assert second.status_code == 409
 
 
+@pytest.mark.asyncio
+async def test_onboard_only_selected_items_and_add_rest_later(async_client, db_conn):
+    """Nothing is ticked by default: only the selected type items are added,
+    the rest are left off (audited) and can be added later as normal rows."""
+    h = await _admin(async_client, db_conn)
+    state = await _state(async_client, h)
+    lib = await _library(async_client, h, state)
+
+    resp = await _onboard(async_client, h, state, selectedItemIds=[lib["cto"]])
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["skipped"] == 1
+    site_id = resp.json()["id"]
+
+    after = await _state(async_client, h)
+    rows = {r["itemId"]: r for r in after["siteCompliances"] if r["siteId"] == site_id}
+    assert set(rows) == {lib["cto"]}
+    assert rows[lib["cto"]]["applicability"] == "applicable"
+
+    with db_conn.cursor() as cur:
+        cur.execute(
+            "SELECT reason FROM audit_trail WHERE record_type = 'esg_sites' "
+            "AND record_id = %s AND action = 'skip_items'",
+            (site_id,),
+        )
+        (audit,) = cur.fetchall()
+    assert "Consent to Establish" in audit[0]
+
+    # Later: the skipped type item is added as a normal (applicable) row, an
+    # item outside the type still shows as added manually.
+    for item in (lib["cte"], lib["esdd"]):
+        r = await async_client.post(
+            f"{API}/sites/{site_id}/manual-items", headers=h, json={"itemId": item}
+        )
+        assert r.status_code == 201, r.text
+    after = await _state(async_client, h)
+    rows = {r["itemId"]: r for r in after["siteCompliances"] if r["siteId"] == site_id}
+    assert rows[lib["cte"]]["applicability"] == "applicable"
+    assert rows[lib["esdd"]]["applicability"] == "added_manually"
+
+
+@pytest.mark.asyncio
+async def test_onboard_with_nothing_selected(async_client, db_conn):
+    h = await _admin(async_client, db_conn)
+    state = await _state(async_client, h)
+    await _library(async_client, h, state)
+    resp = await _onboard(async_client, h, state, selectedItemIds=[])
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["checklistRows"] == 0
+    site_id = resp.json()["id"]
+    after = await _state(async_client, h)
+    assert not [r for r in after["siteCompliances"] if r["siteId"] == site_id]
+
+
 # --------------------------------- documents ------------------------------
 
 

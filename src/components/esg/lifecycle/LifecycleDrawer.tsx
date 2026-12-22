@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -23,9 +22,7 @@ import {
 import { cn } from "@/lib/utils";
 import { fmtDate } from "@/lib/esg-data";
 import type { Site } from "@/lib/esg-sites";
-import { useActions } from "@/lib/esg-actions";
-import { ActionList } from "./ActionList";
-import { FindingsList, ScoreChip } from "./FindingsList";
+import { ScoreChip } from "./FindingsList";
 import { LIKELIHOOD, SEVERITY, useFindings, type Finding } from "@/lib/esg-findings";
 import { useEsg } from "../primitives";
 import { esgApi } from "@/lib/esg-api";
@@ -82,32 +79,13 @@ function Body({
   onActionsChanged: () => void;
 }) {
   const { site, type, data, view } = row;
-  const actions = useActions(site.id);
+  // Each step is just its report (ESG team, 2026-12-22). Findings are still
+  // read for the monitoring review of sites that recorded them earlier.
   const findings = useFindings(site.id);
-  const canEdit = useEsg().access.can("lifecycle.edit");
-  // Findings and actions feed each other's counts and the lifecycle summary.
   const refresh = () => {
     onActionsChanged();
     void findings.reload();
-    void actions.reload();
   };
-  const implDone = data.steps.implementation?.status === "done";
-  const riskDone = data.steps.risk_category?.status === "done";
-  const screeningDecision = data.steps.screening?.decision;
-  const openGaps = findings.findings.filter((f) => f.result === "gap" && f.status === "open");
-  const fs = data.findings;
-  const planBlock = (
-    <ActionList
-      siteId={site.id}
-      siteopsSiteId={site.siteopsId}
-      api={actions}
-      canAdd={canEdit && !!data.riskCategory && !implDone}
-      canReopen={!implDone}
-      planLabel={stepMeta("action_plan", type).short}
-      onChanged={refresh}
-      gaps={openGaps}
-    />
-  );
   const steps = data.steps;
   const lastDone = [...STEP_KEYS].reverse().find((k) => steps[k]?.status === "done");
 
@@ -152,68 +130,6 @@ function Body({
             canReopen={lastDone === k}
             act={act}
             onChanged={refresh}
-            extra={
-              k === "screening" ? (
-                <FindingsList
-                  siteId={site.id}
-                  source="screening"
-                  api={findings}
-                  canAdd={canEdit && data.steps.screening?.status !== "done"}
-                  onChanged={refresh}
-                  intro="Note any red flags (e.g. protected land, community objection, contamination) before deciding Go / No-Go."
-                />
-              ) : k === "assessment" &&
-                data.steps.screening?.status === "done" &&
-                screeningDecision !== "no_go" ? (
-                <>
-                  <FindingsList
-                    siteId={site.id}
-                    source="assessment"
-                    api={findings}
-                    canAdd={canEdit && !riskDone}
-                    onChanged={refresh}
-                    intro={
-                      type === "greenfield"
-                        ? "Risk identification & analysis: record each parameter the ESIA checked — adequate, or a gap scored by likelihood × severity. Record what the project will cause as type “Impact”."
-                        : `Record each parameter the ${stepMeta("assessment", type).short} checked: adequate, or a gap scored by likelihood × severity. The risk category is suggested from these scores.`
-                    }
-                  />
-                  {type === "greenfield" && (
-                    <ImpactAnalysis
-                      impacts={findings.findings.filter(
-                        (f) =>
-                          f.source === "assessment" && f.result === "gap" && f.kind === "impact",
-                      )}
-                      canEdit={canEdit && data.steps.assessment?.status !== "done"}
-                      findings={findings}
-                      onChanged={refresh}
-                    />
-                  )}
-                </>
-              ) : k === "risk_category" && data.steps.assessment?.status === "done" ? (
-                <RiskSuggestion findings={fs} chosen={data.riskCategory} />
-              ) : k === "action_plan" && data.riskCategory ? (
-                planBlock
-              ) : k === "implementation" && data.actions.total > 0 ? (
-                <ImplementationProgress
-                  open={data.actions.open}
-                  total={data.actions.total}
-                  overdue={data.actions.overdue}
-                />
-              ) : null
-            }
-            suggested={fs.suggestedCategory}
-            blocker={
-              k === "assessment" && fs.assessed === 0
-                ? "Record at least one finding (adequate or gap) from the assessment."
-                : k === "assessment" && type === "greenfield" && (fs.impactsUnmitigated ?? 0) > 0
-                  ? `Potential impact analysis: ${fs.impactsUnmitigated} impact${fs.impactsUnmitigated === 1 ? " has" : "s have"} no mitigation yet.`
-                  : k === "action_plan" && fs.unanswered > 0
-                    ? `${fs.unanswered} open gap${fs.unanswered === 1 ? " has" : "s have"} no action yet — add an action for each.`
-                    : k === "implementation" && data.actions.open > 0
-                      ? `${data.actions.open} action${data.actions.open === 1 ? "" : "s"} still open — close or drop them first.`
-                      : null
-            }
           />
         ))}
         <MonitoringItem row={row} review={review} findings={findings} onChanged={refresh} />
@@ -230,9 +146,6 @@ function StepItem({
   canReopen,
   act,
   onChanged,
-  extra,
-  blocker,
-  suggested,
 }: {
   n: number;
   stepKey: StepKey;
@@ -242,22 +155,12 @@ function StepItem({
   act: (siteId: string, step: StepKey, body: StepAction) => Promise<SiteLifecycle>;
   /** Reload the lifecycle after a report is attached to a finished step. */
   onChanged: () => void;
-  /** Shown under the step (action list, implementation progress). */
-  extra?: ReactNode;
-  /** Why the step can't be marked done yet. */
-  blocker?: string | null;
-  /** Risk category suggested by the findings. */
-  suggested?: RiskCategory;
 }) {
   const meta = stepMeta(stepKey, row.type);
   const step = row.data.steps[stepKey];
   const done = step?.status === "done";
-  const [notes, setNotes] = useState(step?.notes ?? "");
   const [file, setFile] = useState<UploadedFile | null>(null);
-  const [cat, setCat] = useState<RiskCategory | null>(
-    row.data.riskCategory ?? (stepKey === "risk_category" ? (suggested ?? null) : null),
-  );
-  const [decision, setDecision] = useState<StepAction["decision"] | null>(step?.decision ?? null);
+  const [cat, setCat] = useState<RiskCategory | null>(row.data.riskCategory ?? null);
   const [busy, setBusy] = useState<StepAction["action"] | null>(null);
 
   const run = async (action: StepAction["action"]) => {
@@ -265,13 +168,13 @@ function StepItem({
     try {
       await act(row.site.id, stepKey, {
         action,
-        notes: notes.trim() || undefined,
         documentName: file?.fileName,
         documentKey: file?.fileKey,
         riskCategory:
           stepKey === "risk_category" && action === "complete" ? (cat ?? undefined) : undefined,
-        decision: stepKey === "screening" ? (decision ?? undefined) : undefined,
       });
+      // the attached file is saved with the step; clear the picker
+      setFile(null);
       toast.success(
         action === "complete"
           ? `${meta.short} done`
@@ -289,14 +192,8 @@ function StepItem({
     }
   };
 
-  const needsReason =
-    stepKey === "risk_category" && !!cat && !!suggested && cat !== suggested && !notes.trim();
-  const canComplete =
-    !blocker &&
-    !needsReason &&
-    (stepKey !== "screening" || !!decision) &&
-    (!meta.needsDocument || !!file || !!step?.documentName) &&
-    (stepKey !== "risk_category" || cat !== null);
+  const hasReport = !!file || !!step?.documentName;
+  const canComplete = hasReport && (stepKey !== "risk_category" || cat !== null);
 
   return (
     <li className="relative flex gap-3 pb-5">
@@ -355,9 +252,6 @@ function StepItem({
               {stepKey === "risk_category" && row.data.riskCategory
                 ? ` · category ${RISK_META[row.data.riskCategory].label}`
                 : ""}
-              {stepKey === "screening" && step.decision
-                ? ` · decision: ${DECISION_LABEL[step.decision]}`
-                : ""}
             </p>
             {step.documentName && (
               <p className="text-muted-foreground">
@@ -372,20 +266,15 @@ function StepItem({
                 )}
               </p>
             )}
-            {step.notes && <p className="text-muted-foreground">Notes: {step.notes}</p>}
-            {(meta.needsDocument || meta.allowsDocument) && (
-              <DoneReport
-                siteId={row.site.id}
-                stepKey={stepKey}
-                hasReport={!!step.hasDocument}
-                label={meta.output}
-                onChanged={onChanged}
-              />
-            )}
+            <DoneReport
+              siteId={row.site.id}
+              stepKey={stepKey}
+              hasReport={!!step.hasDocument}
+              label={meta.output}
+              onChanged={onChanged}
+            />
           </div>
         )}
-
-        {extra && <div className="mt-2.5">{extra}</div>}
 
         {isCurrent && (
           <div className="mt-2.5 space-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3">
@@ -394,38 +283,32 @@ function StepItem({
                 Not started. Target: <b>{meta.targetDays} days</b> · Output: {meta.output}.
               </p>
             )}
-            {(meta.needsDocument || meta.allowsDocument) && (
-              <div className="space-y-1">
-                <Label htmlFor={`doc-${stepKey}`} className="text-[12px]">
-                  {meta.output}
-                  {!meta.needsDocument && (
-                    <span className="text-muted-foreground"> (optional)</span>
-                  )}
-                </Label>
-                {step?.documentName && !file && (
-                  <p className="text-[12px] text-muted-foreground">
-                    Current:{" "}
-                    {step.hasDocument ? (
-                      <FileLink
-                        path={`/sites/${row.site.id}/lifecycle/${stepKey}/download`}
-                        name={step.documentName}
-                      />
-                    ) : (
-                      step.documentName
-                    )}{" "}
-                    — attach a new file to replace it.
-                  </p>
-                )}
-                <FileField
-                  id={`doc-${stepKey}`}
-                  value={file}
-                  onChange={setFile}
-                  accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip"
-                  label={`Attach the ${meta.output}`}
-                />
-              </div>
-            )}
-            {stepKey === "screening" && <DecisionPicker value={decision} onChange={setDecision} />}
+            <div className="space-y-1">
+              <Label htmlFor={`doc-${stepKey}`} className="text-[12px]">
+                {meta.output}
+              </Label>
+              {step?.documentName && !file && (
+                <p className="text-[12px] text-muted-foreground">
+                  Current:{" "}
+                  {step.hasDocument ? (
+                    <FileLink
+                      path={`/sites/${row.site.id}/lifecycle/${stepKey}/download`}
+                      name={step.documentName}
+                    />
+                  ) : (
+                    step.documentName
+                  )}{" "}
+                  — attach a new file to replace it.
+                </p>
+              )}
+              <FileField
+                id={`doc-${stepKey}`}
+                value={file}
+                onChange={setFile}
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip"
+                label={`Attach the ${meta.output}`}
+              />
+            </div>
             {stepKey === "risk_category" && (
               <fieldset className="space-y-1">
                 <legend className="text-[12px] font-medium">Risk category</legend>
@@ -454,31 +337,14 @@ function StepItem({
                 </div>
               </fieldset>
             )}
-            <div className="space-y-1">
-              <Label htmlFor={`notes-${stepKey}`} className="text-[12px]">
-                {needsReason ||
-                (stepKey === "risk_category" && cat && suggested && cat !== suggested)
-                  ? `Reason for ${cat} instead of the suggested ${suggested} (required)`
-                  : "Notes"}
-              </Label>
-              <Textarea
-                id={`notes-${stepKey}`}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={2}
-                placeholder="Findings, consultant, decisions…"
-                className="text-[12.5px]"
-              />
-            </div>
-            {blocker && <p className="text-[12px] text-warning">{blocker}</p>}
-            {stepKey === "screening" && !decision && (
+            {!hasReport && (
               <p className="text-[12px] text-muted-foreground">
-                Choose Go, Go with conditions or No-Go to finish screening.
+                Attach the {meta.output} to mark this step done.
               </p>
             )}
-            {stepKey === "screening" && decision === "no_go" && (
-              <p className="text-[12px] text-destructive">
-                No-Go stops this site's lifecycle after screening.
+            {stepKey === "risk_category" && hasReport && cat === null && (
+              <p className="text-[12px] text-muted-foreground">
+                Choose the risk category (A–D) to mark this step done.
               </p>
             )}
             <div className="flex justify-end gap-2">
@@ -828,124 +694,6 @@ function MonitoringItem({
   );
 }
 
-/** Greenfield ESIA sub-step: each potential impact, its score and its mitigation. */
-function ImpactAnalysis({
-  impacts,
-  canEdit,
-  findings,
-  onChanged,
-}: {
-  impacts: Finding[];
-  canEdit: boolean;
-  findings: ReturnType<typeof useFindings>;
-  onChanged: () => void;
-}) {
-  const missing = impacts.filter((f) => f.status === "open" && !f.mitigation?.trim()).length;
-  return (
-    <div className="mt-3 rounded-xl border border-border/60 bg-muted/20 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[12.5px] font-semibold">Potential impact analysis</p>
-        <span
-          className={cn(
-            "text-[11.5px] font-medium",
-            impacts.length === 0
-              ? "text-muted-foreground"
-              : missing
-                ? "text-warning"
-                : "text-success",
-          )}
-        >
-          {impacts.length === 0
-            ? "No impacts recorded"
-            : missing
-              ? `${missing} of ${impacts.length} need a mitigation`
-              : `${impacts.length} impact${impacts.length === 1 ? "" : "s"} · all mitigated`}
-        </span>
-      </div>
-      <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-        What the new project will cause (land, dust, noise, traffic, community), how severe and
-        likely, and the mitigation the ESMP will carry. Add impacts above as type “Impact”.
-      </p>
-      {impacts.length > 0 && (
-        <ul className="mt-2 space-y-1.5">
-          {impacts.map((f) => (
-            <ImpactRow
-              key={f.id}
-              f={f}
-              canEdit={canEdit}
-              findings={findings}
-              onChanged={onChanged}
-            />
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function ImpactRow({
-  f,
-  canEdit,
-  findings,
-  onChanged,
-}: {
-  f: Finding;
-  canEdit: boolean;
-  findings: ReturnType<typeof useFindings>;
-  onChanged: () => void;
-}) {
-  const [text, setText] = useState(f.mitigation ?? "");
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true);
-    try {
-      await findings.edit(f.id, { mitigation: text.trim() });
-      onChanged();
-    } catch (e) {
-      toast.error("Could not save the mitigation", {
-        description: e instanceof Error ? e.message : String(e),
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const dirty = text.trim() !== (f.mitigation ?? "").trim();
-  return (
-    <li className="rounded-lg border border-border/50 bg-card px-2.5 py-2 text-[12px]">
-      <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate font-medium">
-          <span className="mr-1 text-muted-foreground">{f.psArea}</span>
-          {f.title}
-        </span>
-        <ScoreChip score={f.score} label={SEVERITY[(f.severity ?? 1) - 1]?.toLowerCase() ?? ""} />
-      </div>
-      {canEdit ? (
-        <div className="mt-1.5 flex gap-1.5">
-          <Input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Mitigation, e.g. water sprinkling twice a day"
-            aria-label={`Mitigation for ${f.title}`}
-            className="h-7 text-[12px]"
-          />
-          <Button
-            size="sm"
-            className="h-7 px-2 text-[12px]"
-            disabled={busy || !dirty || !text.trim()}
-            onClick={() => void save()}
-          >
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Save"}
-          </Button>
-        </div>
-      ) : (
-        <p className="mt-0.5 text-muted-foreground">
-          {f.mitigation?.trim() ? `Mitigation: ${f.mitigation}` : "No mitigation recorded"}
-        </p>
-      )}
-    </li>
-  );
-}
-
 function Evidence({
   ok,
   label,
@@ -1041,109 +789,6 @@ function ResidualRow({
         {l > 0 && s > 0 ? <ScoreChip score={l * s} label="now" /> : <span className="w-12" />}
       </span>
     </li>
-  );
-}
-
-function ImplementationProgress({
-  open,
-  total,
-  overdue,
-}: {
-  open: number;
-  total: number;
-  overdue: number;
-}) {
-  const closed = total - open;
-  return (
-    <div className="space-y-1">
-      <div className="flex justify-between text-[12px]">
-        <span>
-          <b className="num">{closed}</b> of <b className="num">{total}</b> actions closed
-        </span>
-        {overdue > 0 && <span className="font-medium text-destructive">{overdue} overdue</span>}
-      </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-        <div className="h-full bg-success" style={{ width: `${(closed / total) * 100}%` }} />
-      </div>
-    </div>
-  );
-}
-
-const DECISIONS: { key: NonNullable<StepAction["decision"]>; label: string; hint: string }[] = [
-  { key: "go", label: "Go", hint: "No red flags — proceed to the assessment" },
-  {
-    key: "go_with_conditions",
-    label: "Go with conditions",
-    hint: "Proceed; red flags must be handled",
-  },
-  { key: "no_go", label: "No-Go", hint: "Stop — the site does not proceed" },
-];
-
-export function DecisionPicker({
-  value,
-  onChange,
-}: {
-  value: StepAction["decision"] | null;
-  onChange: (d: NonNullable<StepAction["decision"]>) => void;
-}) {
-  return (
-    <fieldset className="space-y-1">
-      <legend className="text-[12px] font-medium">Screening decision</legend>
-      <div className="grid gap-1.5 sm:grid-cols-3">
-        {DECISIONS.map((d) => (
-          <button
-            key={d.key}
-            type="button"
-            aria-pressed={value === d.key}
-            onClick={() => onChange(d.key)}
-            className={cn(
-              "rounded-lg border px-2 py-1.5 text-left text-[12px] transition-colors",
-              value === d.key
-                ? d.key === "no_go"
-                  ? "border-destructive bg-destructive/10"
-                  : "border-primary bg-primary/10"
-                : "border-border/70 hover:bg-muted/40",
-            )}
-          >
-            <span className="block font-semibold">{d.label}</span>
-            <span className="block text-[10.5px] leading-tight text-muted-foreground">
-              {d.hint}
-            </span>
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
-const DECISION_LABEL: Record<string, string> = {
-  go: "Go",
-  go_with_conditions: "Go with conditions",
-  no_go: "No-Go",
-};
-
-function RiskSuggestion({
-  findings,
-  chosen,
-}: {
-  findings: SiteLifecycle["findings"];
-  chosen: RiskCategory | null;
-}) {
-  const c = findings.suggestedCategory;
-  return (
-    <div className="rounded-lg border border-border/60 bg-card px-3 py-2 text-[12px]">
-      <p>
-        Findings suggest <b style={{ color: RISK_META[c].color }}>{RISK_META[c].label}</b>
-        {findings.maxScore != null
-          ? ` — highest open gap scores ${findings.maxScore}/25`
-          : " — no open gaps recorded"}
-        {` · ${findings.openGaps} open gap${findings.openGaps === 1 ? "" : "s"}`}.
-      </p>
-      <p className="text-[11px] text-muted-foreground">
-        Bands: 15–25 → A · 10–14 → B · 5–9 → C · below 5 → D.
-        {chosen && chosen !== c ? ` Chosen ${chosen}: the reason is in the notes.` : ""}
-      </p>
-    </div>
   );
 }
 

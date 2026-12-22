@@ -99,7 +99,9 @@ export function OnboardSiteWizard({
   };
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState<SiteDraft>(EMPTY);
-  const [excluded, setExcluded] = useState<Record<string, string>>({}); // itemId -> N/A reason
+  // The type's legal items the user ticked — nothing is ticked to start with.
+  // Items left unticked are not added; they stay suggested on the site page.
+  const [selected, setSelected] = useState<string[]>([]);
   const [extra, setExtra] = useState<string[]>([]);
   const [q, setQ] = useState("");
   const siteops = useSiteOpsSites(open);
@@ -148,7 +150,7 @@ export function OnboardSiteWizard({
       siteTypeId: main,
       alsoSiteTypeIds: combined ? activeTypes.map((t) => t.id).filter((id) => id !== main) : [],
     }));
-    setExcluded({});
+    setSelected([]);
     setExtra([]);
   };
   const extraCandidates = useMemo(
@@ -162,7 +164,7 @@ export function OnboardSiteWizard({
   const reset = () => {
     setStep(0);
     setDraft(EMPTY);
-    setExcluded({});
+    setSelected([]);
     setExtra([]);
     setQ("");
     setRemovedRoles(new Set());
@@ -180,7 +182,7 @@ export function OnboardSiteWizard({
       (draft.stage === "operational" || !!draft.codDate), // under construction needs a planned COD
     draft.siteTypeId !== "",
     teamRolesOf(state).every((r) => !r.required || !!draft.team[r.key]),
-    Object.values(excluded).every((r) => r.trim() !== ""),
+    true, // any selection is fine — even none; items can be added later
   ];
 
   const [saving, setSaving] = useState(false);
@@ -192,19 +194,23 @@ export function OnboardSiteWizard({
     try {
       site = await sites.onboardSite(
         { ...draft, name: draft.name.trim() },
-        { naReasons: excluded, extraItemIds: extra },
+        {
+          naReasons: {},
+          extraItemIds: extra,
+          selectedItemIds: applicable.filter((a) => selected.includes(a.id)).map((a) => a.id),
+        },
       );
     } catch {
       return; // the hook already showed the error; keep the wizard open
     } finally {
       setSaving(false);
     }
-    const count = applicable.length + extra.length;
+    const picked = applicable.filter((a) => selected.includes(a.id)).length;
+    const count = picked + extra.length;
+    const left = applicable.length - picked;
     toast.success(`${site.name} added to ESG`, {
-      description: `${count} legal items added to its checklist${
-        Object.keys(excluded).length
-          ? `, ${Object.keys(excluded).length} marked not applicable`
-          : ""
+      description: `${count} legal item${count === 1 ? "" : "s"} added to its checklist${
+        left ? `; ${left} left out, which you can add later from the site page` : ""
       }.`,
     });
     onCreated(site.id);
@@ -625,50 +631,81 @@ export function OnboardSiteWizard({
 
         {step === 3 && (
           <div className="space-y-3">
-            <p className="text-[12px] text-muted-foreground">
-              {applicable.length - Object.keys(excluded).length} of {applicable.length} apply.
-              Untick anything that doesn't apply to this site and give the reason.
-            </p>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[12px] text-muted-foreground">
+                {selected.length} of {applicable.length} selected. Tick the legal items that apply
+                to this site. The rest can be added later from the site page.
+              </p>
+              <div className="flex shrink-0 gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-[11.5px]"
+                  onClick={() => setSelected(applicable.map((a) => a.id))}
+                  disabled={applicable.length === 0 || selected.length === applicable.length}
+                >
+                  Select all
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-[11.5px]"
+                  onClick={() => setSelected([])}
+                  disabled={selected.length === 0}
+                >
+                  Clear
+                </Button>
+              </div>
+            </div>
             <div className="max-h-[42vh] space-y-3 overflow-y-auto pr-1">
               {grouped.map((g) => (
                 <div key={`${g.cat}-${g.sub}`}>
-                  <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                    {g.cat} › {g.sub}
-                  </div>
+                  {(() => {
+                    const ids = g.items.map((it) => it.id);
+                    const all = ids.every((id) => selected.includes(id));
+                    return (
+                      <div className="flex items-center justify-between">
+                        <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                          {g.cat} › {g.sub}
+                        </div>
+                        <button
+                          type="button"
+                          className="text-[11px] text-primary hover:underline"
+                          onClick={() =>
+                            setSelected((x) =>
+                              all
+                                ? x.filter((y) => !ids.includes(y))
+                                : [...x, ...ids.filter((y) => !x.includes(y))],
+                            )
+                          }
+                        >
+                          {all ? "Clear group" : "Select group"}
+                        </button>
+                      </div>
+                    );
+                  })()}
                   <ul className="mt-1 space-y-1">
                     {g.items.map((it) => {
-                      const off = it.id in excluded;
+                      const on = selected.includes(it.id);
                       return (
                         <li key={it.id} className="rounded-lg border border-border/50 px-3 py-2">
                           <label className="flex items-center gap-2.5 text-[12.5px]">
                             <Checkbox
-                              checked={!off}
+                              checked={on}
                               onCheckedChange={(c) =>
-                                setExcluded((x) => {
-                                  const n = { ...x };
-                                  if (c) delete n[it.id];
-                                  else n[it.id] = "";
-                                  return n;
-                                })
+                                setSelected((x) =>
+                                  c
+                                    ? [...x.filter((y) => y !== it.id), it.id]
+                                    : x.filter((y) => y !== it.id),
+                                )
                               }
                             />
-                            <span
-                              className={cn("flex-1", off && "text-muted-foreground line-through")}
-                            >
+                            <span className={cn("flex-1", !on && "text-muted-foreground")}>
                               {it.name}
                             </span>
                           </label>
-                          {off && (
-                            <Input
-                              value={excluded[it.id]}
-                              onChange={(e) =>
-                                setExcluded((x) => ({ ...x, [it.id]: e.target.value }))
-                              }
-                              placeholder="Reason it doesn't apply (required)"
-                              className="mt-2 h-8 text-[12px]"
-                              aria-label={`Reason ${it.name} does not apply`}
-                            />
-                          )}
                         </li>
                       );
                     })}

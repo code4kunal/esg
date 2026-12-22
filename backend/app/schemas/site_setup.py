@@ -223,6 +223,10 @@ class OnboardSiteIn(CamelModel):
     team: dict[TeamRole, TeamMember]
     na_reasons: dict[uuid.UUID, str] = {}
     extra_item_ids: list[uuid.UUID] = []
+    # The type's legal items the user ticked. None = the old behaviour (every
+    # mapped item is added); a list = only these; the rest are left off the
+    # checklist (no reason needed) and can be added later from the site page.
+    selected_item_ids: list[uuid.UUID] | None = None
 
     @model_validator(mode="after")
     def _rules(self):

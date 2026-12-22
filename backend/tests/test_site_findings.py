@@ -9,7 +9,13 @@ from test_site_setup import API, _admin
 
 async def _screened(client, h, site, decision="go"):
     resp = await _act(
-        client, h, site, "screening", action="complete", decision=decision
+        client,
+        h,
+        site,
+        "screening",
+        action="complete",
+        decision=decision,
+        documentName="Screen.pdf",
     )
     assert resp.status_code == 200, resp.text
 
@@ -34,8 +40,10 @@ async def test_assessment_needs_screening_and_no_go_stops(async_client, db_conn)
     await _screened(async_client, h, site, decision="no_go")
     resp = await async_client.post(f"{API}/sites/{site}/findings", headers=h, json=body)
     assert resp.status_code == 409 and "No-Go" in resp.text
+    # The lifecycle itself no longer stops on No-Go: each step is just its
+    # report (ESG team, 2026-12-22).
     resp = await _act(async_client, h, site, "assessment", action="start")
-    assert resp.status_code == 409
+    assert resp.status_code == 200, resp.text
     lc = (await async_client.get(f"{API}/sites/{site}/lifecycle", headers=h)).json()
     assert lc["steps"]["screening"]["decision"] == "no_go"
     assert lc["findings"]["redFlags"] == 1
@@ -85,7 +93,13 @@ async def test_gap_needs_score_and_category_is_suggested(async_client, db_conn):
         async_client, h, site, "assessment", action="complete", documentName="ESIA.pdf"
     )
     resp = await _act(
-        async_client, h, site, "risk_category", action="complete", riskCategory="B"
+        async_client,
+        h,
+        site,
+        "risk_category",
+        action="complete",
+        riskCategory="B",
+        documentName="RC.pdf",
     )
     assert resp.status_code == 200, resp.text
 
@@ -106,7 +120,13 @@ async def test_close_needs_actions_done_and_delete_rules(async_client, db_conn):
         async_client, h, site, "assessment", action="complete", documentName="ESIA.pdf"
     )
     await _act(
-        async_client, h, site, "risk_category", action="complete", riskCategory="C"
+        async_client,
+        h,
+        site,
+        "risk_category",
+        action="complete",
+        riskCategory="C",
+        documentName="RC.pdf",
     )
 
     resp = await async_client.post(
@@ -163,8 +183,9 @@ async def test_close_needs_actions_done_and_delete_rules(async_client, db_conn):
 
 
 @pytest.mark.asyncio
-async def test_greenfield_esia_needs_impact_mitigation(async_client, db_conn):
-    """Greenfield ESIA: potential impact analysis — each impact needs a mitigation."""
+async def test_greenfield_esia_impact_mitigation(async_client, db_conn):
+    """Greenfield ESIA: impacts and their mitigation are still counted, but no
+    longer block the step — it is completed by its report (2026-12-22)."""
     h = await _admin(async_client, db_conn)
     site = await _site(async_client, h)  # greenfield
     await _screened(async_client, h, site)
@@ -174,17 +195,13 @@ async def test_greenfield_esia_needs_impact_mitigation(async_client, db_conn):
     lc = (await async_client.get(f"{API}/sites/{site}/lifecycle", headers=h)).json()
     assert lc["findings"]["impacts"] == 1
     assert lc["findings"]["impactsUnmitigated"] == 1
-    resp = await _act(
-        async_client, h, site, "assessment", action="complete", documentName="ESIA.pdf"
-    )
-    assert resp.status_code == 422 and "potential impact" in resp.text
-
     resp = await async_client.patch(
         f"{API}/findings/{fid}", headers=h, json={"mitigation": "Water sprinkling"}
     )
     assert resp.status_code == 200, resp.text
+    lc = (await async_client.get(f"{API}/sites/{site}/lifecycle", headers=h)).json()
+    assert lc["findings"]["impactsUnmitigated"] == 0
     resp = await _act(
         async_client, h, site, "assessment", action="complete", documentName="ESIA.pdf"
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["findings"]["impactsUnmitigated"] == 0

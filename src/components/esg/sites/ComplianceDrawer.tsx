@@ -49,12 +49,14 @@ export function useActor() {
       canUpload: access.can("document.upload"),
       canVerify: access.can("document.review"),
       canAddSite: access.can("site.add"),
+      canDeleteSite: access.can("site.delete"),
     };
   return {
     id: role === "approver" ? "kavita" : "priya",
     canUpload: role !== "viewer",
     canVerify: role === "approver",
     canAddSite: role !== "viewer",
+    canDeleteSite: false,
   };
 }
 

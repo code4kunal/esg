@@ -277,6 +277,7 @@ export function useApiSitesWorkflow(enabled: boolean): SitesWorkflow {
             team,
             naReasons: opts.naReasons,
             extraItemIds: opts.extraItemIds,
+            selectedItemIds: opts.selectedItemIds,
           });
         }).then(({ id }) => {
           const site = stateRef.current.sites.find((s) => s.id === id);
@@ -285,6 +286,10 @@ export function useApiSitesWorkflow(enabled: boolean): SitesWorkflow {
       setSiteStage: (siteId: string, stage: SiteStage) =>
         write(async () => {
           await esgApi.patch(`/sites/${siteId}/stage`, { stage });
+        }),
+      deleteSite: (siteId: string, confirmName: string) =>
+        write(async () => {
+          await esgApi.del(`/sites/${siteId}?confirm=${encodeURIComponent(confirmName)}`);
         }),
       setSiteTeamMember: (siteId, role, person) =>
         write(async () => {

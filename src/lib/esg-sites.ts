@@ -1225,9 +1225,18 @@ export interface SitesWorkflow {
   // sites
   onboardSite: (
     draft: SiteDraft,
-    opts: { naReasons: Record<string, string>; extraItemIds: string[] },
+    /** selectedItemIds: the type's items the user ticked; the rest are left
+     * off (they stay suggested on the site page). Omitted = add them all. */
+    opts: {
+      naReasons: Record<string, string>;
+      extraItemIds: string[];
+      selectedItemIds?: string[];
+    },
   ) => Promise<Site>;
   setSiteStage: (siteId: string, stage: SiteStage) => Promise<void>;
+  /** Admin only (site.delete): remove a site and everything under it, so the
+   * same SiteOps site can be onboarded again. `confirmName` repeats its name. */
+  deleteSite: (siteId: string, confirmName: string) => Promise<void>;
   /** Change who holds a role in the site team; null empties an optional role.
    * Their checklist rows move with the role (hand-picked owners stay). */
   setSiteTeamMember: (
@@ -1618,7 +1627,11 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
   const onboardSite = useCallback(
     async (
       draft: SiteDraft,
-      opts: { naReasons: Record<string, string>; extraItemIds: string[] },
+      opts: {
+        naReasons: Record<string, string>;
+        extraItemIds: string[];
+        selectedItemIds?: string[];
+      },
     ) => {
       const existing = state.sites.find((x) => x.siteopsId === draft.siteopsId);
       if (existing) return existing; // a SiteOps site is added to ESG once
@@ -1630,15 +1643,22 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
         active: true,
       };
       setState((s) => {
-        const rows: SiteCompliance[] = applicableItems(s.items, site.siteTypeId).map((it) => ({
-          id: newId("sc"),
-          itemId: it.id,
-          siteId: site.id,
-          entityId: site.entityId,
-          applicability: opts.naReasons[it.id] ? "not_applicable" : "applicable",
-          naReason: opts.naReasons[it.id] || undefined,
-          ownerId: ownerFor(it, site.team),
-        }));
+        const picked = opts.selectedItemIds && new Set(opts.selectedItemIds);
+        const rows: SiteCompliance[] = applicableItems(
+          s.items,
+          site.siteTypeId,
+          site.alsoSiteTypeIds,
+        )
+          .filter((it) => !picked || picked.has(it.id))
+          .map((it) => ({
+            id: newId("sc"),
+            itemId: it.id,
+            siteId: site.id,
+            entityId: site.entityId,
+            applicability: opts.naReasons[it.id] ? "not_applicable" : "applicable",
+            naReason: opts.naReasons[it.id] || undefined,
+            ownerId: ownerFor(it, site.team),
+          }));
         for (const extraId of opts.extraItemIds) {
           const it = s.items.find((x) => x.id === extraId);
           if (!it || rows.some((r) => r.itemId === extraId)) continue;
@@ -1671,6 +1691,24 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
 
   const setSiteStage = useCallback(async (siteId: string, stage: SiteStage) => {
     setState((s) => ({ ...s, sites: s.sites.map((x) => (x.id === siteId ? { ...x, stage } : x)) }));
+  }, []);
+
+  const deleteSite = useCallback(async (siteId: string) => {
+    setState((s) => {
+      const items = s.items.filter((i) => i.customSiteId !== siteId);
+      const keep = new Set(items.map((i) => i.id));
+      const siteCompliances = s.siteCompliances.filter(
+        (sc) => sc.siteId !== siteId && keep.has(sc.itemId),
+      );
+      const scIds = new Set(siteCompliances.map((sc) => sc.id));
+      return {
+        ...s,
+        items,
+        sites: s.sites.filter((x) => x.id !== siteId),
+        siteCompliances,
+        documents: s.documents.filter((d) => scIds.has(d.siteComplianceId)),
+      };
+    });
   }, []);
 
   const setSiteTeamMember = useCallback(
@@ -1727,6 +1765,8 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
       const it = s.items.find((x) => x.id === itemId);
       if (!site || !it || s.siteCompliances.some((x) => x.siteId === siteId && x.itemId === itemId))
         return s;
+      const types = [site.siteTypeId, ...(site.alsoSiteTypeIds ?? [])];
+      const mapped = it.siteTypeIds.some((t) => types.includes(t));
       return {
         ...s,
         siteCompliances: [
@@ -1736,7 +1776,7 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
             itemId,
             siteId,
             entityId: site.entityId,
-            applicability: "added_manually",
+            applicability: mapped ? "applicable" : "added_manually",
             ownerId: ownerFor(it, site.team),
           },
         ],
@@ -1825,6 +1865,7 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
       addCustomItem,
       onboardSite,
       setSiteStage,
+      deleteSite,
       setSiteTeamMember,
       markNotApplicable,
       markApplicable,
@@ -1855,6 +1896,7 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
       addCustomItem,
       onboardSite,
       setSiteStage,
+      deleteSite,
       setSiteTeamMember,
       markNotApplicable,
       markApplicable,
