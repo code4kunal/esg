@@ -79,6 +79,7 @@ Can_master_sitetype_edit = Annotated[
 Can_site_add = Annotated[Principal, Depends(require_permission("site.add"))]
 Can_site_edit = Annotated[Principal, Depends(require_permission("site.edit"))]
 Can_site_view = Annotated[Principal, Depends(require_permission("site.view"))]
+Can_site_delete = Annotated[Principal, Depends(require_permission("site.delete"))]
 
 
 # ------------------------------- helpers ----------------------------------
@@ -999,7 +1000,17 @@ async def onboard_site(body: OnboardSiteIn, session: Db, principal: Can_site_add
         {"type_ids": site_types},
     )
     mapped_ids = {r["id"] for r in mapped}
-    extra_ids = [i for i in dict.fromkeys(body.extra_item_ids) if i not in mapped_ids]
+    # Only the ticked items go on the checklist; the rest are skipped (they
+    # stay suggested on the site page). A ticked item outside the type counts
+    # as an extra.
+    skipped_ids: set[uuid.UUID] = set()
+    extra_in = list(body.extra_item_ids)
+    if body.selected_item_ids is not None:
+        chosen = set(body.selected_item_ids)
+        skipped_ids = mapped_ids - chosen
+        extra_in += [i for i in body.selected_item_ids if i not in mapped_ids]
+        mapped_ids &= chosen
+    extra_ids = [i for i in dict.fromkeys(extra_in) if i not in mapped_ids]
     if extra_ids:
         found = await _rows(
             session,
@@ -1044,8 +1055,27 @@ async def onboard_site(body: OnboardSiteIn, session: Db, principal: Can_site_add
         )
 
     await _audit(session, principal, "esg_sites", site_id, "create")
+    if skipped_ids:
+        names = await _rows(
+            session,
+            "SELECT name FROM compliance_items WHERE id = ANY(:ids) ORDER BY name",
+            {"ids": list(skipped_ids)},
+        )
+        await _audit(
+            session,
+            principal,
+            "esg_sites",
+            site_id,
+            "skip_items",
+            reason=f"not added at onboarding ({len(names)}): "
+            + "; ".join(r["name"] for r in names),
+        )
     await session.commit()
-    return {"id": str(site_id), "checklistRows": len(rows)}
+    return {
+        "id": str(site_id),
+        "checklistRows": len(rows),
+        "skipped": len(skipped_ids),
+    }
 
 
 @router.patch("/sites/{site_id}/stage")
@@ -1077,6 +1107,111 @@ async def set_site_stage(
     )
     await session.commit()
     return {"id": str(site_id)}
+
+
+# Everything recorded under a site, children before parents (the foreign keys
+# mostly have no ON DELETE CASCADE). Each statement takes :id = the site.
+# tests/test_site_delete.py checks every foreign key to esg_sites is covered.
+_SITE_SC = (
+    "SELECT id FROM site_compliances WHERE site_id = :id OR item_id IN "
+    "(SELECT id FROM compliance_items WHERE custom_site_id = :id)"
+)
+_SITE_FINDINGS = "SELECT id FROM esg_site_findings WHERE site_id = :id"
+_SITE_IMPORTS = "SELECT id FROM esg_monitoring_imports WHERE site_id = :id"
+_SITE_DELETES: tuple[tuple[str, str], ...] = (
+    ("documents", f"DELETE FROM compliance_documents WHERE site_compliance_id IN ({_SITE_SC})"),
+    ("checklist", f"DELETE FROM site_compliances WHERE id IN ({_SITE_SC})"),
+    (
+        "custom items",
+        "DELETE FROM compliance_item_site_types WHERE item_id IN "
+        "(SELECT id FROM compliance_items WHERE custom_site_id = :id)",
+    ),
+    (
+        "custom items",
+        "DELETE FROM compliance_item_company_types WHERE item_id IN "
+        "(SELECT id FROM compliance_items WHERE custom_site_id = :id)",
+    ),
+    ("custom items", "DELETE FROM compliance_items WHERE custom_site_id = :id"),
+    (
+        "actions",
+        f"DELETE FROM esg_site_actions WHERE site_id = :id OR finding_id IN ({_SITE_FINDINGS})",
+    ),
+    (
+        "events",
+        f"DELETE FROM esg_site_events WHERE site_id = :id "
+        f"OR finding_id IN ({_SITE_FINDINGS}) OR import_id IN ({_SITE_IMPORTS})",
+    ),
+    (
+        "inspections",
+        f"DELETE FROM esg_site_inspections WHERE site_id = :id OR import_id IN ({_SITE_IMPORTS})",
+    ),
+    (
+        "monitoring",
+        f"DELETE FROM esg_site_monitoring WHERE site_id = :id OR import_id IN ({_SITE_IMPORTS})",
+    ),
+    (
+        "monitoring",
+        f"DELETE FROM esg_se_plan WHERE site_id = :id OR import_id IN ({_SITE_IMPORTS})",
+    ),
+    ("findings", "DELETE FROM esg_site_findings WHERE site_id = :id"),
+    ("monitoring", "DELETE FROM esg_monitoring_imports WHERE site_id = :id"),
+    ("monitoring", "DELETE FROM esg_site_monitoring_profile WHERE site_id = :id"),
+    ("monthly data", "DELETE FROM esg_site_monthly WHERE site_id = :id"),  # values cascade
+    ("lifecycle", "DELETE FROM esg_site_lifecycle_steps WHERE site_id = :id"),
+    ("lifecycle", "DELETE FROM esg_site_risk_reviews WHERE site_id = :id"),
+    ("training", "DELETE FROM esg_trainings WHERE site_id = :id"),
+    ("biannual reviews", "DELETE FROM esg_biannual_reviews WHERE site_id = :id"),
+    ("inspection checklist", "DELETE FROM esg_site_inspection_extra WHERE site_id = :id"),
+    ("inspection checklist", "DELETE FROM esg_site_inspection_off WHERE site_id = :id"),
+    ("investors", "DELETE FROM esg_investor_sites WHERE site_id = :id"),
+    ("team", "DELETE FROM esg_site_team WHERE site_id = :id"),
+)
+
+
+@router.delete("/sites/{site_id}")
+async def delete_site(
+    site_id: uuid.UUID, confirm: str, session: Db, principal: Can_site_delete
+):
+    """Permanently remove an onboarded site and everything recorded under it,
+    so the same SiteOps site can be onboarded again from scratch (e.g. a site
+    set up with test data). `confirm` must repeat the site's name. Company-level
+    rows stay: they belong to the company, not the site. Uploaded files stay in
+    storage. One audit_trail row records the deletion."""
+    if principal.sites_for("site.delete") is not None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "deleting a site needs ESG access to all sites",
+        )
+    site = await _row(
+        session,
+        "SELECT name, siteops_code, siteops_site_id FROM esg_sites WHERE id = :id",
+        {"id": site_id},
+    )
+    if site is None:
+        raise _not_found("site")
+    if confirm.strip().casefold() != site["name"].strip().casefold():
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "type the site's name exactly to confirm the delete",
+        )
+    removed: dict[str, int] = {}
+    for label, sql in _SITE_DELETES:
+        n = (await session.execute(text(sql), {"id": site_id})).rowcount or 0
+        if n:
+            removed[label] = removed.get(label, 0) + n
+    await session.execute(text("DELETE FROM esg_sites WHERE id = :id"), {"id": site_id})
+    summary = ", ".join(f"{k} {v}" for k, v in removed.items()) or "no other rows"
+    await _audit(
+        session,
+        principal,
+        "esg_sites",
+        site_id,
+        "delete",
+        previous_status=site["siteops_site_id"],
+        reason=f"deleted '{site['name']}' ({site['siteops_code'] or 'no code'}): {summary}",
+    )
+    await session.commit()
+    return {"id": str(site_id), "removed": removed}
 
 
 @router.patch("/sites/{site_id}/team")
@@ -1499,7 +1634,11 @@ async def add_manual_item(
         session,
         "INSERT INTO site_compliances "
         "(item_id, site_id, entity_ref, applicability, owner_ref, owner_name) "
-        "SELECT i.id, s.id, s.entity_ref, 'added_manually', "
+        "SELECT i.id, s.id, s.entity_ref, "
+        "       CASE WHEN EXISTS (SELECT 1 FROM compliance_item_site_types m "
+        "         WHERE m.item_id = i.id AND (m.site_type_id = s.site_type_id "
+        "           OR m.site_type_id = ANY(s.also_site_type_ids))) "
+        "       THEN 'applicable' ELSE 'added_manually' END, "
         "       COALESCE(t.person_ref, e.person_ref), COALESCE(t.person_name, e.person_name) "
         "FROM compliance_items i CROSS JOIN esg_sites s "
         "LEFT JOIN esg_site_team t ON t.site_id = s.id AND t.team_role = i.owner_role "

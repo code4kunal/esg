@@ -39,7 +39,9 @@ async def _fetch(url: str) -> bytes:
 async def test_lifecycle_report_upload_and_download(async_client, db_conn):
     h = await _admin(async_client, db_conn)
     site = await _site(async_client, h)
-    await _act(async_client, h, site, "screening", action="complete", decision="go")
+    await _act(
+        async_client, h, site, "screening", action="complete", documentName="Screen.pdf"
+    )
     from test_site_lifecycle import add_finding
 
     await add_finding(async_client, h, site)
@@ -171,7 +173,17 @@ async def test_attach_report_to_finished_screening(async_client, db_conn):
     key = await _upload(async_client, h, name="screening.pdf")
     resp = await async_client.put(url, headers=h, json={"documentName": "screening.pdf", "documentKey": key})
     assert resp.status_code == 409  # step not started yet
-    resp = await _act(async_client, h, site, "screening", action="complete", decision="go")
+    # every step now needs its report to complete; a later file replaces it
+    first = await _upload(async_client, h, name="screening-v1.pdf")
+    resp = await _act(
+        async_client,
+        h,
+        site,
+        "screening",
+        action="complete",
+        documentName="screening-v1.pdf",
+        documentKey=first,
+    )
     assert resp.status_code == 200, resp.text
     resp = await async_client.put(url, headers=h, json={"documentName": "screening.pdf", "documentKey": key})
     assert resp.status_code == 200, resp.text
@@ -184,4 +196,5 @@ async def test_attach_report_to_finished_screening(async_client, db_conn):
         headers=h,
         json={"documentName": "x.pdf", "documentKey": key},
     )
-    assert resp.status_code == 422
+    # the risk category step now has a report too, but it hasn't started
+    assert resp.status_code == 409

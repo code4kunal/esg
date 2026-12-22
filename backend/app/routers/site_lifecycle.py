@@ -11,9 +11,10 @@
 Steps run in order: a step can start only when the one before it is done.
 A step with no row is "not started"; the current step is derived on read.
 Labels per site type (ESDD/ESIA, ESAP/ESMP) are the client's job.
-The action plan's content is its action items (app/routers/site_actions.py):
-completing the plan needs ≥1 action; completing implementation needs every
-action done or dropped.
+Each step is completed by attaching its report (ESG team, 2026-12-22); the
+risk_category step also takes the A–D category. Findings, actions and the
+screening decision are still stored and read (risk register, monitoring), but
+no longer gate the steps.
 Phase 1: the ESG Admin does every step (permission lifecycle.edit).
 JSON is camelCase.
 """
@@ -42,8 +43,11 @@ Can_site_view = Annotated[Principal, Depends(require_permission("site.view"))]
 Can_lifecycle_edit = Annotated[Principal, Depends(require_permission("lifecycle.edit"))]
 
 STEPS = ("screening", "assessment", "risk_category", "action_plan", "implementation")
-# Steps whose output is a report — completing them needs the report's name.
-NEEDS_DOCUMENT = {"assessment", "action_plan"}
+# Every step's output is its report: completing a step needs the report
+# (ESG team, 2026-12-22 — a step is "upload the report", plus the A–D choice
+# on risk_category; the screening decision, findings and actions no longer
+# gate the steps).
+NEEDS_DOCUMENT = set(STEPS)
 
 
 def _iso(v: Any) -> str | None:
@@ -211,14 +215,6 @@ async def act_on_step(
     doc_key = require_uploaded(body.document_key)
 
     if body.action in ("start", "complete"):
-        if (
-            step != "screening"
-            and steps.get("screening", {}).get("decision") == "no_go"
-        ):
-            raise HTTPException(
-                status.HTTP_409_CONFLICT,
-                "screening decided No-Go — the site stops there",
-            )
         if previous and steps.get(previous, {}).get("status") != "done":
             raise HTTPException(
                 status.HTTP_409_CONFLICT, f"finish the '{previous}' step first"
@@ -233,50 +229,7 @@ async def act_on_step(
         if step in NEEDS_DOCUMENT and not final_doc:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_ENTITY,
-                "add the report's name to complete this step",
-            )
-        findings = current["findings"]
-        if step == "screening" and body.decision is None:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-                "record the screening decision (Go, Go with conditions or No-Go)",
-            )
-        if step == "assessment" and findings["assessed"] == 0:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-                "record what the assessment checked and found before completing it",
-            )
-        if (
-            step == "assessment"
-            and current["siteTypeKey"] == "greenfield"
-            and findings["impactsUnmitigated"] > 0
-        ):
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-                f"potential impact analysis: {findings['impactsUnmitigated']} impact(s) "
-                "have no mitigation measure yet",
-            )
-        if (
-            step == "risk_category"
-            and body.risk_category is not None
-            and body.risk_category != findings["suggestedCategory"]
-            and not (notes or (mine or {}).get("notes"))
-        ):
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-                f"the findings suggest category {findings['suggestedCategory']} — "
-                f"give the reason for choosing {body.risk_category}",
-            )
-        if step == "action_plan" and findings["unanswered"] > 0:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-                f"{findings['unanswered']} open gap(s) have no action yet — "
-                "add an action for each",
-            )
-        if step == "implementation" and current["actions"]["open"] > 0:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-                f"{current['actions']['open']} action(s) still open — close or drop them first",
+                "attach the step's report to complete it",
             )
         if step == "risk_category" and body.risk_category is None:
             raise HTTPException(
@@ -361,8 +314,8 @@ async def act_on_step(
     return await _one(session, site_id)
 
 
-# Steps that produce a report (screening's is optional).
-REPORT_STEPS = {"screening", "assessment", "action_plan"}
+# Steps that produce a report: all of them.
+REPORT_STEPS = set(STEPS)
 
 
 @router.put("/sites/{site_id}/lifecycle/{step}/document")

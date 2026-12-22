@@ -34,6 +34,7 @@ RESOURCES: tuple[EsgResource, ...] = (
             "read": ("site.view", "master.view"),
             "write": ("site.add",),
             "update": ("site.edit",),
+            "delete": ("site.delete",),
         },
     ),
     EsgResource(

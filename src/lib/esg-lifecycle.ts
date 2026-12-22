@@ -104,13 +104,11 @@ export type StepMeta = {
   title: string;
   /** Plain-English: what happens in this step. */
   what: string;
-  /** What finishing the step needs. */
+  /** The report that finishes the step: every step needs it attached
+   * (ESG team, 2026-12-22: each lifecycle step is just "upload the report"). */
   output: string;
   /** Default days allowed (to become a Setup master later). */
   targetDays: number;
-  needsDocument?: boolean;
-  /** Has a report that is optional (screening). */
-  allowsDocument?: boolean;
 };
 
 const isGreen = (t: SiteTypeKey) => t === "greenfield";
@@ -126,7 +124,6 @@ export function stepMeta(key: StepKey, siteType: SiteTypeKey): StepMeta {
         what: "A first look at the site's environmental and social risks (land, water, waste, community, labour) to decide how deep the assessment must go.",
         output: "Screening report",
         targetDays: 15,
-        allowsDocument: true,
       };
     case "assessment":
       return green
@@ -137,7 +134,6 @@ export function stepMeta(key: StepKey, siteType: SiteTypeKey): StepMeta {
             what: "A new (greenfield) site: study the impacts the project will cause before and during construction — baseline, impact analysis and mitigation.",
             output: "ESIA report",
             targetDays: 60,
-            needsDocument: true,
           }
         : {
             key,
@@ -146,15 +142,14 @@ export function stepMeta(key: StepKey, siteType: SiteTypeKey): StepMeta {
             what: "An existing (brownfield) site: check the site as it is today — past contamination, permits, labour and community issues — and list the gaps.",
             output: "ESDD report",
             targetDays: 60,
-            needsDocument: true,
           };
     case "risk_category":
       return {
         key,
         short: "Risk category",
         title: "Risk category (A–D)",
-        what: `From the ${green ? "ESIA" : "ESDD"} findings, rate the site's E&S risk: A is the highest, D the lowest. The category decides how closely the site is monitored.`,
-        output: "Category A, B, C or D",
+        what: `From the ${green ? "ESIA" : "ESDD"} report, rate the site's E&S risk: A is the highest, D the lowest. The category decides how closely the site is monitored.`,
+        output: "Risk categorisation report",
         targetDays: 7,
       };
     case "action_plan":
@@ -166,7 +161,6 @@ export function stepMeta(key: StepKey, siteType: SiteTypeKey): StepMeta {
             what: "The plan that manages each impact found in the ESIA: the measure, who owns it, by when, and how it is monitored.",
             output: "ESMP document",
             targetDays: 30,
-            needsDocument: true,
           }
         : {
             key,
@@ -175,15 +169,14 @@ export function stepMeta(key: StepKey, siteType: SiteTypeKey): StepMeta {
             what: "The corrective actions that close each gap found in the ESDD: the action, who owns it, by when, and the evidence of closure.",
             output: "ESAP document",
             targetDays: 30,
-            needsDocument: true,
           };
     case "implementation":
       return {
         key,
         short: "Implement",
         title: `Implement the ${green ? "ESMP" : "ESAP"}`,
-        what: "Carry out the plan's actions at the site. Mark this done when the actions are in place; monitoring then shows whether they work.",
-        output: "Actions in place",
+        what: "Carry out the plan at the site. Mark this done when the measures are in place; monitoring then shows whether they work.",
+        output: "Implementation report",
         targetDays: 90,
       };
   }

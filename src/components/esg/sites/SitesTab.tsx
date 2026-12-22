@@ -9,11 +9,20 @@ import {
   Pencil,
   Plus,
   Search,
+  Trash2,
   Users,
   X,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { toast } from "sonner";
 import {
   Select,
@@ -29,6 +38,7 @@ import {
   ACTION_STATUSES,
   STATUS_META,
   allTeamRoles,
+  applicableItems,
   countStatuses,
   companiesInEsg,
   companyLabel,
@@ -717,15 +727,28 @@ function SiteDetail({
   const health = healthOf(counts);
   const [filter, setFilter] = useState<RowFilter>("all");
   const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const have = useMemo(() => new Set(views.map((v) => v.item.id)), [views]);
   const legal = views.filter((v) => !v.item.reference);
   const reference = views.filter((v) => v.item.reference);
 
   return (
     <div className="space-y-4">
-      <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
-        <ArrowLeft className="mr-1.5 h-4 w-4" /> All sites
-      </Button>
+      <div className="flex items-center justify-between gap-3">
+        <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
+          <ArrowLeft className="mr-1.5 h-4 w-4" /> All sites
+        </Button>
+        {actor.canDeleteSite && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setDeleting(true)}
+            className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          >
+            <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Delete site
+          </Button>
+        )}
+      </div>
 
       <PanelCard>
         <div className="flex flex-wrap items-start justify-between gap-5 px-5 py-4">
@@ -813,6 +836,8 @@ function SiteDetail({
         }
       />
 
+      {actor.canUpload && <SuggestedItems site={site} have={have} />}
+
       <RelevantDocuments
         views={filterViews(reference, filter)}
         all={reference.length}
@@ -827,7 +852,168 @@ function SiteDetail({
         holderName={site.name}
         have={have}
       />
+
+      {actor.canDeleteSite && (
+        <DeleteSiteDialog
+          site={site}
+          open={deleting}
+          onOpenChange={setDeleting}
+          onDeleted={onBack}
+        />
+      )}
     </div>
+  );
+}
+
+/** Legal items mapped to the site's type that are not on its checklist yet —
+ * left out at onboarding, or added to the library since. One click adds one. */
+function SuggestedItems({ site, have }: { site: Site; have: Set<string> }) {
+  const { sites } = useEsg();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const missing = useMemo(
+    () =>
+      applicableItems(sites.state.items, site.siteTypeId, site.alsoSiteTypeIds)
+        .filter((i) => !have.has(i.id))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [sites.state.items, site.siteTypeId, site.alsoSiteTypeIds, have],
+  );
+  if (missing.length === 0) return null;
+  const add = async (id: string, name: string) => {
+    setBusy(id);
+    try {
+      await sites.addManualItem(site.id, id);
+      toast.success(`${name} added to the checklist`);
+    } catch {
+      /* the hook already showed the error */
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <PanelCard>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between gap-3 px-5 py-3 text-left"
+        aria-expanded={open}
+      >
+        <div>
+          <div className="text-[13px] font-medium">
+            Suggested for this site type, not added yet ({missing.length})
+          </div>
+          <div className="text-[12px] text-muted-foreground">
+            Left out at onboarding or added to the legal list since. Add one when it starts to apply
+            to this site.
+          </div>
+        </div>
+        <ChevronRight
+          className={cn("h-4 w-4 shrink-0 text-muted-foreground transition", open && "rotate-90")}
+        />
+      </button>
+      {open && (
+        <ul className="divide-y divide-border/50 border-t border-border/50">
+          {missing.map((it) => (
+            <li key={it.id} className="flex items-center justify-between gap-3 px-5 py-2">
+              <div className="min-w-0">
+                <div className="truncate text-[12.5px]">{it.name}</div>
+                {it.authority && (
+                  <div className="truncate text-[11px] text-muted-foreground">{it.authority}</div>
+                )}
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 shrink-0 px-2.5 text-[11.5px]"
+                disabled={busy !== null}
+                onClick={() => void add(it.id, it.name)}
+              >
+                <Plus className="mr-1 h-3.5 w-3.5" /> {busy === it.id ? "Adding…" : "Add"}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </PanelCard>
+  );
+}
+
+/** Admin only (site.delete): removes the site and everything recorded under it,
+ * so the same SiteOps site can be added again from "Add site". */
+function DeleteSiteDialog({
+  site,
+  open,
+  onOpenChange,
+  onDeleted,
+}: {
+  site: Site;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDeleted: () => void;
+}) {
+  const { sites } = useEsg();
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const matches = typed.trim().toLowerCase() === site.name.trim().toLowerCase();
+
+  const close = (o: boolean) => {
+    if (busy) return;
+    if (!o) setTyped("");
+    onOpenChange(o);
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await sites.deleteSite(site.id, typed.trim());
+      toast.success(`${site.name} deleted`, {
+        description: "You can add this SiteOps site again from Add site.",
+      });
+      setTyped("");
+      onOpenChange(false);
+      onDeleted();
+    } catch {
+      // the store already showed the error; keep the dialog open
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="sm:max-w-[480px]">
+        <DialogHeader>
+          <DialogTitle className="text-[15px]">Delete {site.name}?</DialogTitle>
+          <DialogDescription className="text-[13px]">
+            This permanently removes the site from ESG with everything recorded under it: its legal
+            checklist and uploaded documents, monthly data, lifecycle, findings, actions, monitoring
+            and team. It cannot be undone. Company-level legal items are kept. Afterwards you can
+            onboard this SiteOps site again from scratch.
+          </DialogDescription>
+        </DialogHeader>
+        <label className="block space-y-1.5">
+          <span className="text-[12px] text-muted-foreground">
+            Type <span className="font-semibold text-foreground">{site.name}</span> to confirm
+          </span>
+          <Input
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            placeholder={site.name}
+            autoComplete="off"
+            aria-label="Site name to confirm"
+          />
+        </label>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => close(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="destructive" onClick={() => void remove()} disabled={!matches || busy}>
+            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+            {busy ? "Deleting…" : "Delete site"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
