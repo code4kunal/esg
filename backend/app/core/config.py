@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     # ESG keeps no mailbox password.
     # Links in the emails point here.
     ESG_APP_URL: str = "https://esg.transvolt.in"
+    # Send the escalation emails every day at 09:00 IST from inside the backend
+    # (services/daily_escalations.py). On in production only.
+    ESG_ESCALATION_TIMER: bool = False
 
     @property
     def cors_origins_list(self) -> list[str]:
