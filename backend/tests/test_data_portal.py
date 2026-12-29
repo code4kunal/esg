@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 from test_site_monthly import _site, _url
-from test_site_setup import API, _admin
+from test_site_setup import API, _admin, _person
 
 PERIOD = "2026-10"
 
@@ -130,12 +130,13 @@ async def test_two_step_review(async_client, db_conn):
     ind = _seed(db_conn)
     h = await _admin(async_client, db_conn)
     site = await _site(async_client, h)
+    maker = await _person(async_client, db_conn, "fin.maker", "finance_manager")
     await async_client.put(
         f"{API}/sites/{site}/data-portal/{PERIOD}",
-        headers=h,
+        headers=maker,
         json={"values": {ind["P-KM"]: {"value": 10}, ind["P-DG"]: {"value": 0}}},
     )
-    assert (await async_client.post(_url(site, tail="/submit"), headers=h)).status_code == 200
+    assert (await async_client.post(_url(site, tail="/submit"), headers=maker)).status_code == 200
     resp = await async_client.post(_url(site, tail="/review"), headers=h)
     assert resp.status_code == 409  # off by default → approve directly
 
@@ -143,12 +144,12 @@ async def test_two_step_review(async_client, db_conn):
         f"{API}/masters/alert-settings", headers=h, json={"twoStepReview": True}
     )
     assert resp.status_code == 200, resp.text
-    reviewer = await _admin(async_client, db_conn, "esg.reviewer")
+    reviewer = await _person(async_client, db_conn, "fin.reviewer", "finance_manager")
     approver = await _admin(async_client, db_conn, "esg.approver")
     resp = await async_client.post(_url(site, tail="/approve"), headers=approver)
     assert resp.status_code == 409 and "review" in resp.text
     # the submitter cannot review their own month
-    assert (await async_client.post(_url(site, tail="/review"), headers=h)).status_code == 403
+    assert (await async_client.post(_url(site, tail="/review"), headers=maker)).status_code == 403
     resp = await async_client.post(_url(site, tail="/review"), headers=reviewer)
     assert resp.status_code == 200 and resp.json()["status"] == "reviewed"
     # the reviewer cannot also approve it
@@ -164,3 +165,21 @@ async def test_two_step_review(async_client, db_conn):
         f"{API}/sites/{site}/data-book/{PERIOD}", headers=h, json={"runKm": 12}
     )
     assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_two_step_admin_does_every_step(async_client, db_conn):
+    ind = _seed(db_conn)
+    h = await _admin(async_client, db_conn)
+    site = await _site(async_client, h)
+    await async_client.put(
+        f"{API}/sites/{site}/data-portal/{PERIOD}",
+        headers=h,
+        json={"values": {ind["P-KM"]: {"value": 10}, ind["P-DG"]: {"value": 0}}},
+    )
+    await async_client.put(
+        f"{API}/masters/alert-settings", headers=h, json={"twoStepReview": True}
+    )
+    for step, want in (("submit", "submitted"), ("review", "reviewed"), ("approve", "approved")):
+        resp = await async_client.post(_url(site, tail=f"/{step}"), headers=h)
+        assert resp.status_code == 200 and resp.json()["status"] == want, resp.text

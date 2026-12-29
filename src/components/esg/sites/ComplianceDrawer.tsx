@@ -48,6 +48,8 @@ export function useActor() {
       id: access.me ?? "me",
       canUpload: access.can("document.upload"),
       canVerify: access.can("document.review"),
+      // An Admin may review and accept their own upload; others need a second person.
+      canReviewOwn: access.role === "admin",
       canAddSite: access.can("site.add"),
       canDeleteSite: access.can("site.delete"),
     };
@@ -55,6 +57,7 @@ export function useActor() {
     id: role === "approver" ? "kavita" : "priya",
     canUpload: role !== "viewer",
     canVerify: role === "approver",
+    canReviewOwn: false,
     canAddSite: role !== "viewer",
     canDeleteSite: false,
   };
@@ -448,7 +451,7 @@ export function ComplianceDrawer({
                     {fmtDate(d.uploadedAt)}
                     {d.reviewedBy &&
                       (d.reviewedBy === d.uploadedBy && d.reviewStatus === "verified"
-                        ? " · self-verified (before maker-checker)"
+                        ? " · accepted by the uploader"
                         : ` · reviewed by ${personName(d.reviewedBy)}`)}
                   </div>
                   {d.reviewNote && d.reviewStatus === "rejected" && (
@@ -460,31 +463,54 @@ export function ComplianceDrawer({
                       {d.withdrawn.reason}
                     </div>
                   )}
+                  {!d.withdrawn && d.reviewStatus === "pending" && actor.canVerify && (
+                    <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+                      {d.uploadedBy === actor.id && !actor.canReviewOwn
+                        ? "You uploaded this — someone else must review and accept it."
+                        : d.checkedAt
+                          ? `Reviewed by ${d.checkedByName || personName(d.checkedBy ?? "")} on ${fmtDate(d.checkedAt)}. Accept or reject it.`
+                          : "Open and check the file, then mark it reviewed to accept or reject it."}
+                    </p>
+                  )}
                   {!d.withdrawn && (
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {d.reviewStatus === "pending" && actor.canVerify && (
+                      {d.reviewStatus === "pending" && actor.canVerify && !d.checkedAt && (
+                        <Button
+                          size="sm"
+                          className="h-7"
+                          disabled={d.uploadedBy === actor.id && !actor.canReviewOwn}
+                          onClick={() =>
+                            sites
+                              .markDocumentReviewed(d.id, actor.id)
+                              .then(() =>
+                                toast.success("Marked reviewed", {
+                                  description: "You can now accept or reject it.",
+                                }),
+                              )
+                              .catch(() => {})
+                          }
+                        >
+                          <Check className="mr-1 h-3.5 w-3.5" /> Mark reviewed
+                        </Button>
+                      )}
+                      {d.reviewStatus === "pending" && actor.canVerify && d.checkedAt && (
                         <>
                           <Button
                             size="sm"
                             className="h-7"
-                            disabled={d.uploadedBy === actor.id}
-                            title={
-                              d.uploadedBy === actor.id
-                                ? "You uploaded this — someone else must verify it"
-                                : undefined
-                            }
+                            disabled={d.uploadedBy === actor.id && !actor.canReviewOwn}
                             onClick={() =>
                               sites
                                 .verifyDocument(d.id, actor.id)
                                 .then(() =>
-                                  toast.success("Verified", {
+                                  toast.success("Accepted", {
                                     description: `Version ${d.version} is now in force.`,
                                   }),
                                 )
                                 .catch(() => {})
                             }
                           >
-                            <Check className="mr-1 h-3.5 w-3.5" /> Verify
+                            <Check className="mr-1 h-3.5 w-3.5" /> Accept
                           </Button>
                           <Button
                             size="sm"
@@ -525,8 +551,7 @@ export function ComplianceDrawer({
           {v.versions.some((d) => d.reviewStatus === "pending") && !actor.canVerify && (
             <p className="text-[11.5px] text-muted-foreground">
               An approver verifies this from <strong>Sites &amp; Legal → Review queue</strong>. For
-              testing, set Masters → Acting role → Approver first; Verify and Reject then appear
-              here.
+              testing, set Masters → Acting role → Approver first; Mark reviewed then appears here.
             </p>
           )}
         </section>
@@ -543,6 +568,9 @@ function ReviewBadge({ d }: { d: ComplianceDocument }) {
     verified: { label: "Verified", cls: "text-success" },
     rejected: { label: "Rejected", cls: "text-destructive" },
   } as const;
-  const m = map[d.reviewStatus];
+  const m =
+    d.reviewStatus === "pending" && d.checkedAt
+      ? { label: "Reviewed — awaiting decision", cls: "text-primary" }
+      : map[d.reviewStatus];
   return <span className={cn("text-[10.5px] font-semibold", m.cls)}>{m.label}</span>;
 }

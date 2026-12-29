@@ -28,7 +28,7 @@ import {
   useProfiles,
 } from "@/lib/esg-site-monitoring";
 import { Segmented } from "../../Segmented";
-import { addMonth, rangeError, type FilterPeriod } from "@/lib/esg-filter";
+import { addMonth, monthLabel, rangeError, type FilterPeriod } from "@/lib/esg-filter";
 import { PanelCard, useEsg } from "../../primitives";
 import { ProjectDrawer } from "./ProjectDrawer";
 import {
@@ -402,9 +402,21 @@ function Environment({
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <ChartCard
+        <TrendCard
           title="Distance travelled"
           note="km per month"
+          data={env.trend}
+          format={(v) => `${fmtNum(v)} km`}
+          stacked
+          series={
+            byProject && chartSites.length > 1
+              ? chartSites.slice(0, 8).map((s) => ({
+                  key: `km:${s.id}`,
+                  name: s.name,
+                  color: colorOf.get(s.id) ?? seriesVar(0),
+                }))
+              : [{ key: "km", name: "Distance", color: seriesVar(0) }]
+          }
           action={
             f.site === "all" && chartSites.length > 1 ? (
               <button
@@ -416,65 +428,29 @@ function Environment({
               </button>
             ) : null
           }
-        >
-          <BarChart maxBarSize={36} data={env.trend} barCategoryGap={2}>
-            {axes()}
-            <Tooltip content={<Tip format={(v) => `${fmtNum(v)} km`} />} />
-            {byProject && chartSites.length > 1 ? (
-              <>
-                {chartSites.slice(0, 8).map((s) => (
-                  <Bar
-                    key={s.id}
-                    dataKey={`km:${s.id}`}
-                    name={s.name}
-                    stackId="km"
-                    fill={colorOf.get(s.id)}
-                    stroke="var(--color-card)"
-                    strokeWidth={1}
-                  />
-                ))}
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-              </>
-            ) : (
-              <Bar dataKey="km" name="Distance" fill={seriesVar(0)} radius={[4, 4, 0, 0]} />
-            )}
-          </BarChart>
-        </ChartCard>
-        <ChartCard title="Fleet deployment" note="active vehicles per month (sum of sites)">
-          <LineChart data={env.trend}>
-            {axes()}
-            <Tooltip content={<Tip format={(v) => `${fmtNum(v)} vehicles`} />} />
-            <Line
-              dataKey="vehicles"
-              name="Vehicles"
-              stroke={seriesVar(0)}
-              strokeWidth={2}
-              dot={false}
-            />
-          </LineChart>
-        </ChartCard>
-        <ChartCard
+        />
+        <TrendCard
+          title="Fleet deployment"
+          note="active vehicles per month (sum of sites)"
+          data={env.trend}
+          format={(v) => `${fmtNum(v)} vehicles`}
+          defaultKind="line"
+          series={[{ key: "vehicles", name: "Vehicles", color: seriesVar(0) }]}
+        />
+        <TrendCard
           title={`Electricity consumption (${unit})`}
           note="months with no energy data show as gaps"
-        >
-          <BarChart
-            maxBarSize={36}
-            data={env.trend.map((r) => ({ ...r, e: r.kwh ? kwh(r.kwh as number) : null }))}
-          >
-            {axes()}
-            <Tooltip
-              content={<Tip format={(v) => `${fmtNum(v, unit === "MWh" ? 1 : 0)} ${unit}`} />}
-            />
-            <Bar dataKey="e" name="Electricity" fill={seriesVar(0)} radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ChartCard>
-        <ChartCard title="CO₂ avoided" note="t CO₂e per month (estimated)">
-          <BarChart maxBarSize={36} data={env.trend}>
-            {axes()}
-            <Tooltip content={<Tip format={(v) => `${fmtNum(v, 1)} t`} />} />
-            <Bar dataKey="co2" name="CO₂ avoided" fill={seriesVar(2)} radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ChartCard>
+          data={env.trend.map((r) => ({ ...r, e: r.kwh ? kwh(r.kwh as number) : null }))}
+          format={(v) => `${fmtNum(v, unit === "MWh" ? 1 : 0)} ${unit}`}
+          series={[{ key: "e", name: "Electricity", color: seriesVar(0) }]}
+        />
+        <TrendCard
+          title="CO₂ avoided"
+          note="t CO₂e per month (estimated)"
+          data={env.trend}
+          format={(v) => `${fmtNum(v, 1)} t`}
+          series={[{ key: "co2", name: "CO₂ avoided", color: seriesVar(2) }]}
+        />
       </div>
 
       <PanelCard>
@@ -533,7 +509,9 @@ function Environment({
                       {r.months ? fmtNum(r.co2, 1) : "—"}
                     </td>
                     <td className="px-4 py-1.5 text-[12px] text-muted-foreground">
-                      {r.first ? `${r.first} to ${r.last} · ${r.months} mo` : "No monthly data"}
+                      {r.first
+                        ? `${monthLabel(r.first)} to ${monthLabel(r.last ?? r.first)} · ${r.months} mo`
+                        : "No monthly data"}
                     </td>
                   </tr>
                 ))}
@@ -568,7 +546,9 @@ function Environment({
                 )}
                 <span>
                   <b>{x.site.name}</b>
-                  {x.period ? ` · ${x.period}` : ""}{" "}
+                  {x.period
+                    ? ` · ${/^\d{4}-\d{2}$/.test(x.period) ? monthLabel(x.period) : x.period}`
+                    : ""}{" "}
                   <span className="text-[10.5px] font-semibold uppercase text-muted-foreground">
                     {x.level === "verify" ? "needs verification" : "data note"}
                   </span>
@@ -632,7 +612,7 @@ function CoverageGrid({
               {span.map((p) => (
                 <th key={p} className="px-[1px] font-normal text-muted-foreground">
                   <span className="block w-4 rotate-[-60deg] whitespace-nowrap text-[9.5px]">
-                    {p.slice(2)}
+                    {monthLabel(p)}
                   </span>
                 </th>
               ))}
@@ -725,56 +705,35 @@ function Social({
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <ChartCard title="Passenger mobility" note="passenger journeys per month">
-          <BarChart maxBarSize={36} data={data.trend}>
-            {axes()}
-            <Tooltip content={<Tip format={(v) => `${fmtNum(v)} passengers`} />} />
-            <Bar dataKey="passengers" name="Passengers" fill={seriesVar(0)} radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ChartCard>
-        <ChartCard title="Grievances" note="received vs resolved per month">
-          <BarChart maxBarSize={36} data={data.trend} barGap={2}>
-            {axes()}
-            <Tooltip content={<Tip format={(v) => `${v}`} />} />
-            <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Bar dataKey="received" name="Received" fill={seriesVar(1)} radius={[4, 4, 0, 0]} />
-            <Bar dataKey="closed" name="Resolved" fill={seriesVar(2)} radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ChartCard>
-        <ChartCard
+        <TrendCard
+          title="Passenger mobility"
+          note="passenger journeys per month"
+          data={data.trend}
+          format={(v) => `${fmtNum(v)} passengers`}
+          series={[{ key: "passengers", name: "Passengers", color: seriesVar(0) }]}
+        />
+        <TrendCard
+          title="Grievances"
+          note="received vs resolved per month"
+          data={data.trend}
+          format={(v) => `${v}`}
+          series={[
+            { key: "received", name: "Received", color: seriesVar(1) },
+            { key: "closed", name: "Resolved", color: seriesVar(2) },
+          ]}
+        />
+        <TrendCard
           title="Safety incidents & severity"
           note="near misses, first aid and accidents per month"
-        >
-          <BarChart maxBarSize={36} data={data.trend}>
-            {axes()}
-            <Tooltip content={<Tip format={(v) => `${v}`} />} />
-            <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Bar
-              dataKey="nearMiss"
-              name="Near misses"
-              stackId="i"
-              fill={seriesVar(0)}
-              stroke="var(--color-card)"
-              strokeWidth={1}
-            />
-            <Bar
-              dataKey="firstAid"
-              name="First aid"
-              stackId="i"
-              fill={seriesVar(3)}
-              stroke="var(--color-card)"
-              strokeWidth={1}
-            />
-            <Bar
-              dataKey="accidents"
-              name="Accidents"
-              stackId="i"
-              fill={seriesVar(1)}
-              stroke="var(--color-card)"
-              strokeWidth={1}
-            />
-          </BarChart>
-        </ChartCard>
+          data={data.trend}
+          format={(v) => `${v}`}
+          stacked
+          series={[
+            { key: "nearMiss", name: "Near misses", color: seriesVar(0) },
+            { key: "firstAid", name: "First aid", color: seriesVar(3) },
+            { key: "accidents", name: "Accidents", color: seriesVar(1) },
+          ]}
+        />
         <PanelCard className="p-4">
           <p className="text-[13px] font-semibold">Safety pyramid</p>
           <p className="text-[11.5px] text-muted-foreground">
@@ -803,40 +762,18 @@ function Social({
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <ChartCard
+        <TrendCard
           title="Workforce deployment"
           note="drivers, technicians and others per month (Data portal)"
-        >
-          <BarChart maxBarSize={36} data={data.workforceTrend}>
-            {axes()}
-            <Tooltip content={<Tip format={(v) => `${fmtNum(v)} people`} />} />
-            <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Bar
-              dataKey="drivers"
-              name="Drivers & crew"
-              stackId="w"
-              fill={seriesVar(0)}
-              stroke="var(--color-card)"
-              strokeWidth={1}
-            />
-            <Bar
-              dataKey="technicians"
-              name="Technicians"
-              stackId="w"
-              fill={seriesVar(1)}
-              stroke="var(--color-card)"
-              strokeWidth={1}
-            />
-            <Bar
-              dataKey="others"
-              name="Others"
-              stackId="w"
-              fill={seriesVar(2)}
-              stroke="var(--color-card)"
-              strokeWidth={1}
-            />
-          </BarChart>
-        </ChartCard>
+          data={data.workforceTrend}
+          format={(v) => `${fmtNum(v)} people`}
+          stacked
+          series={[
+            { key: "drivers", name: "Drivers & crew", color: seriesVar(0) },
+            { key: "technicians", name: "Technicians", color: seriesVar(1) },
+            { key: "others", name: "Others", color: seriesVar(2) },
+          ]}
+        />
         <ChartCard title="Passengers by project" note="total passenger journeys in the period">
           <BarChart maxBarSize={28} data={paxBySite} layout="vertical">
             <CartesianGrid horizontal={false} stroke="var(--color-border)" strokeOpacity={0.5} />
@@ -1100,14 +1037,102 @@ function ChartCard({
   );
 }
 
+type TrendSeries = { key: string; name: string; color: string };
+
+/** A month-by-month chart with a Bar / Line choice. `stacked` applies to bars
+ * only: as lines, each series is drawn at its own value. */
+function TrendCard({
+  title,
+  note,
+  action,
+  data,
+  series,
+  format,
+  stacked,
+  defaultKind = "bar",
+}: {
+  title: string;
+  note: string;
+  action?: ReactNode;
+  data: Record<string, number | string | null>[];
+  series: TrendSeries[];
+  format: (v: number) => string;
+  stacked?: boolean;
+  defaultKind?: "bar" | "line";
+}) {
+  const [kind, setKind] = useState(defaultKind);
+  const multi = series.length > 1;
+  const stack = stacked && multi;
+  return (
+    <ChartCard
+      title={title}
+      note={note}
+      action={
+        <div className="flex shrink-0 items-center gap-3">
+          {action}
+          <select
+            className="h-7 rounded-md border border-border bg-background px-1.5 text-[12px]"
+            value={kind}
+            onChange={(e) => setKind(e.target.value as "bar" | "line")}
+            aria-label={`Chart type for ${title}`}
+          >
+            <option value="bar">Bar graph</option>
+            <option value="line">Line graph</option>
+          </select>
+        </div>
+      }
+    >
+      {kind === "bar" ? (
+        <BarChart maxBarSize={36} data={data} barGap={2}>
+          {axes()}
+          <Tooltip content={<Tip format={format} />} />
+          {multi && <Legend wrapperStyle={{ fontSize: 11 }} />}
+          {series.map((x) => (
+            <Bar
+              key={x.key}
+              dataKey={x.key}
+              name={x.name}
+              fill={x.color}
+              stackId={stack ? "s" : undefined}
+              stroke={stack ? "var(--color-card)" : undefined}
+              strokeWidth={stack ? 1 : undefined}
+              radius={stack ? undefined : [4, 4, 0, 0]}
+            />
+          ))}
+        </BarChart>
+      ) : (
+        <LineChart data={data}>
+          {axes(true)}
+          <Tooltip content={<Tip format={format} />} />
+          {multi && <Legend wrapperStyle={{ fontSize: 11 }} />}
+          {series.map((x) => (
+            <Line
+              key={x.key}
+              dataKey={x.key}
+              name={x.name}
+              stroke={x.color}
+              strokeWidth={2}
+              // dots, so a single month (or one between gaps) is still visible
+              dot={{ r: 3, fill: x.color, strokeWidth: 0 }}
+              activeDot={{ r: 5 }}
+            />
+          ))}
+        </LineChart>
+      )}
+    </ChartCard>
+  );
+}
+
 /** Grid + axes as direct chart children: Recharts 2 only draws axes it finds
  * among the chart's own children, so a wrapper component would hide them. */
-function axes() {
+function axes(line = false) {
   return [
     <CartesianGrid key="grid" vertical={false} stroke="var(--color-border)" strokeOpacity={0.5} />,
     <XAxis
       key="x"
       dataKey="period"
+      tickFormatter={monthLabel}
+      padding={line ? { left: 28, right: 28 } : undefined}
       tickLine={false}
       axisLine={false}
       tick={{ fontSize: 10, fill: "var(--color-muted-foreground)" }}

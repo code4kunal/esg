@@ -34,6 +34,19 @@ async def _admin(client, db_conn, username: str = "esg.admin") -> dict[str, str]
     return await _login(client, username)
 
 
+async def _person(client, db_conn, username: str, role_key: str) -> dict[str, str]:
+    """Someone who is not an Admin, holding the access role `role_key`."""
+    user_id = seed_user(db_conn, username, password=PW)
+    seed_role(db_conn, user_id, "reviewer")
+    with db_conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO user_access_roles (user_id, role_id) "
+            "SELECT %s, id FROM access_roles WHERE key = %s",
+            (str(user_id), role_key),
+        )
+    return await _login(client, username)
+
+
 async def _state(client, headers) -> dict:
     resp = await client.get(f"{API}/site-setup/state", headers=headers)
     assert resp.status_code == 200, resp.text
@@ -512,6 +525,11 @@ async def test_document_versions_review_delete_and_withdraw(async_client, db_con
     checker = await _admin(async_client, db_conn, "esg.checker")
     assert (
         await async_client.post(
+            f"{API}/compliance-documents/{d1}/mark-reviewed", headers=checker
+        )
+    ).status_code == 200
+    assert (
+        await async_client.post(
             f"{API}/compliance-documents/{d1}/verify", headers=checker
         )
     ).status_code == 200
@@ -549,7 +567,7 @@ async def test_document_versions_review_delete_and_withdraw(async_client, db_con
             "ORDER BY occurred_at"
         )
         actions = [r[0] for r in cur.fetchall()]
-    assert actions == ["upload", "upload", "verify", "withdraw", "delete"]
+    assert actions == ["upload", "upload", "review", "verify", "withdraw", "delete"]
 
 
 # ------------------------------ SiteOps sign-in ---------------------------

@@ -317,6 +317,10 @@ export type ComplianceDocument = {
   uploadedByName?: string;
   uploadedAt: string;
   reviewStatus: ReviewStatus;
+  /** Marked reviewed (still pending): accept / reject are unlocked. */
+  checkedBy?: string | null;
+  checkedByName?: string | null;
+  checkedAt?: string | null;
   reviewNote?: string;
   reviewedBy?: string;
   reviewedAt?: string;
@@ -1250,6 +1254,7 @@ export interface SitesWorkflow {
   addManualItem: (siteId: string, itemId: string) => Promise<void>;
   // documents
   uploadDocument: (scId: string, d: UploadDraft, by: string) => Promise<void>;
+  markDocumentReviewed: (docId: string, by: string) => Promise<void>;
   verifyDocument: (docId: string, by: string) => Promise<void>;
   rejectDocument: (docId: string, reason: string, by: string) => Promise<void>;
   deleteDocument: (docId: string) => Promise<boolean>;
@@ -1809,6 +1814,10 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
       documents: s.documents.map((x) => (x.id === id ? { ...x, ...patch } : x)),
     }));
 
+  const markDocumentReviewed = useCallback(async (docId: string, by: string) => {
+    patchDoc(docId, { checkedBy: by, checkedAt: todayIso() });
+  }, []);
+
   const verifyDocument = useCallback(async (docId: string, by: string) => {
     patchDoc(docId, {
       reviewStatus: "verified",
@@ -1871,6 +1880,7 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
       markApplicable,
       addManualItem,
       uploadDocument,
+      markDocumentReviewed,
       verifyDocument,
       rejectDocument,
       deleteDocument,
@@ -1902,6 +1912,7 @@ export function useLocalSitesWorkflow(): SitesWorkflow {
       markApplicable,
       addManualItem,
       uploadDocument,
+      markDocumentReviewed,
       verifyDocument,
       rejectDocument,
       deleteDocument,

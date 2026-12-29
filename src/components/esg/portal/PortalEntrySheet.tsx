@@ -56,9 +56,10 @@ export function PortalEntrySheet({
   const { goto, access } = useEsg();
   const status = row?.status ?? null;
   // maker-checker: the submitter can't review or approve their own month, and
-  // in two-step mode the reviewer can't also approve it
-  const submittedByMe = !!access.me && row?.submittedBy === access.me;
-  const reviewedByMe = !!access.me && row?.reviewedBy === access.me;
+  // in two-step mode the reviewer can't also approve it. An Admin may do all.
+  const checked = !!access.me && access.role !== "admin";
+  const submittedByMe = checked && row?.submittedBy === access.me;
+  const reviewedByMe = checked && row?.reviewedBy === access.me;
   const cannotApprove = submittedByMe || (data.twoStepReview && reviewedByMe);
   const editable = !status || status === "draft" || status === "returned";
   const inds = data.indicators.filter((i) => row?.applicable.includes(i.id));

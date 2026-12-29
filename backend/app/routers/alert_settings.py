@@ -53,11 +53,13 @@ async def _read(session: AsyncSession) -> dict:
     }
 
 
-async def block_self_approval(session: AsyncSession) -> bool:
-    """Maker-checker: whoever uploaded / submitted an item can never verify,
-    review or approve it themselves. Always enforced since 2026-12-07 (it was a
-    Setup switch, off in Phase 1); the stored setting is no longer read."""
-    return True
+def block_self_approval(principal: Principal) -> bool:
+    """Maker-checker: whoever uploaded a document or submitted a month cannot
+    review, accept or approve it themselves — unless they are an Admin (decided
+    2026-12-29: the team has two admins). The item and the audit trail keep
+    every name, so a self-approval stays visible. The stored setting of the
+    same name is no longer read."""
+    return principal.role != "admin"
 
 
 async def two_step_review(session: AsyncSession) -> bool:

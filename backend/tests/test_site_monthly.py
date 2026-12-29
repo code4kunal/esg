@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 from conftest import seed_role, seed_user
-from test_site_setup import API, PW, _admin, _login, _onboard, _state
+from test_site_setup import API, PW, _admin, _login, _onboard, _person, _state
 
 PERIOD = "2026-10"
 
@@ -146,19 +146,22 @@ async def test_needs_data_enter_permission(async_client, db_conn):
 # ------------------------------ Phase 4.1: approve -----------------------------
 
 
-async def _submitted(client, db_conn, h) -> tuple[str, dict]:
+async def _submitted(client, db_conn, h, by=None) -> tuple[str, dict]:
+    """A submitted month; `by` enters and submits it (default: h)."""
     ind = _seed_indicators(db_conn)
     site = await _site(client, h)
     vals = {ind["T-ELEC"]: 10, ind["T-WATER"]: 2}
-    assert (await client.put(_url(site), headers=h, json={"values": vals})).status_code == 200
-    assert (await client.post(_url(site, tail="/submit"), headers=h)).status_code == 200
+    by = by or h
+    assert (await client.put(_url(site), headers=by, json={"values": vals})).status_code == 200
+    assert (await client.post(_url(site, tail="/submit"), headers=by)).status_code == 200
     return site, ind
 
 
 @pytest.mark.asyncio
 async def test_review_queue_approve_by_second_person(async_client, db_conn):
     h = await _admin(async_client, db_conn)
-    site, _ = await _submitted(async_client, db_conn, h)
+    maker = await _person(async_client, db_conn, "fin.maker", "finance_manager")
+    site, _ = await _submitted(async_client, db_conn, h, maker)
     checker = await _admin(async_client, db_conn, "esg.checker")
 
     queue = (await async_client.get(f"{API}/monthly-data/review-queue", headers=h)).json()
@@ -166,15 +169,15 @@ async def test_review_queue_approve_by_second_person(async_client, db_conn):
     assert len(queue["indicators"]) == 2
 
     # Maker-checker: the person who submitted cannot approve.
-    resp = await async_client.post(_url(site, tail="/approve"), headers=h)
-    assert resp.status_code == 403
+    resp = await async_client.post(_url(site, tail="/approve"), headers=maker)
+    assert resp.status_code == 403 and "you submitted" in resp.text
 
     resp = await async_client.post(_url(site, tail="/approve"), headers=checker)
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["status"] == "approved"
     assert body["selfApproved"] is False
-    assert body["submittedBy"] == "esg.admin"
+    assert body["submittedBy"] == "fin.maker"
     assert body["approvedAt"] is not None
 
     # Gone from the queue; approved is locked; can't approve twice.
@@ -195,20 +198,30 @@ async def test_review_queue_approve_by_second_person(async_client, db_conn):
 @pytest.mark.asyncio
 async def test_self_approval_cannot_be_switched_on(async_client, db_conn):
     h = await _admin(async_client, db_conn)
-    site, _ = await _submitted(async_client, db_conn, h)
+    maker = await _person(async_client, db_conn, "fin.maker", "finance_manager")
+    site, _ = await _submitted(async_client, db_conn, h, maker)
 
-    # The old Setup switch is ignored: maker-checker is always enforced.
+    # The old Setup switch is ignored: maker-checker stays for non-admins.
     resp = await async_client.put(
         f"{API}/masters/alert-settings", headers=h, json={"blockSelfApproval": False}
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["blockSelfApproval"] is True
 
-    resp = await async_client.post(_url(site, tail="/approve"), headers=h)
-    assert resp.status_code == 403
+    resp = await async_client.post(_url(site, tail="/approve"), headers=maker)
+    assert resp.status_code == 403 and "you submitted" in resp.text
 
-    # A second admin can approve.
+    # A second person can approve.
     other = await _admin(async_client, db_conn, "esg.admin2")
     resp = await async_client.post(_url(site, tail="/approve"), headers=other)
     assert resp.status_code == 200
     assert resp.json()["selfApproved"] is False
+
+@pytest.mark.asyncio
+async def test_admin_can_approve_own_month(async_client, db_conn):
+    h = await _admin(async_client, db_conn)
+    site, _ = await _submitted(async_client, db_conn, h)
+    resp = await async_client.post(_url(site, tail="/approve"), headers=h)
+    assert resp.status_code == 200, resp.text
+    # stays visible as a self-approval
+    assert resp.json()["status"] == "approved" and resp.json()["selfApproved"] is True
