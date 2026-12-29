@@ -9,8 +9,8 @@ Options:
   --today YYYY-MM-DD   pretend it is another day (dry run only)
   --json               print the raw report
 
-Prod runs `--send` once a day (EventBridge -> ECS run-task on the backend task
-definition). Sending respects Setup -> Alerts & escalation -> Email: switched
+In prod the backend sends once a day by itself (services/daily_escalations.py);
+this command is for running it by hand. Sending respects Setup -> Alerts & escalation -> Email: switched
 off -> nothing goes out; test mode -> everything to the test address.
 Exit code 1 when the run failed or any email failed.
 """

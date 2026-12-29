@@ -52,6 +52,7 @@ from app.routers import (
     vendors,
 )
 from app.routers import auth as auth_router
+from app.services import daily_escalations
 from app.services.permission_sync import sync_permissions_to_siteops
 
 logging.basicConfig(level=logging.INFO)
@@ -69,7 +70,14 @@ async def lifespan(_app: FastAPI):
     task = asyncio.create_task(sync_permissions_to_siteops())
     _background.add(task)
     task.add_done_callback(_background.discard)
+    timer = (
+        asyncio.create_task(daily_escalations.run_forever())
+        if settings.ESG_ESCALATION_TIMER
+        else None
+    )
     yield
+    if timer:
+        timer.cancel()
 
 
 app = FastAPI(title="ESG Command Module Backend", lifespan=lifespan)
