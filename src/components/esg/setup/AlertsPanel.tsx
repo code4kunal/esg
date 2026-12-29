@@ -149,10 +149,11 @@ export function AlertsPanel() {
           <section className="space-y-2">
             <h4 className="text-[13px] font-semibold">Review</h4>
             <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-[12.5px] leading-snug">
-              <span className="font-medium">Maker-checker — always on</span>
+              <span className="font-medium">Maker-checker</span>
               <span className="block text-[12px] text-muted-foreground">
-                Whoever uploads a document or submits a month cannot verify or approve it — a second
-                person must. With two-step review on, the reviewer cannot also approve.
+                Whoever uploads a document or submits a month cannot accept or approve it — a second
+                person must. With two-step review on, the reviewer cannot also approve. An Admin can
+                do every step themselves.
               </span>
             </div>
             <div className="flex items-start gap-3">

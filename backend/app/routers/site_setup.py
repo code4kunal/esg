@@ -493,6 +493,11 @@ async def build_state(session: AsyncSession, allowed: list[uuid.UUID] | None) ->
                 "uploadedByName": d["uploaded_by_name"],
                 "uploadedAt": d["uploaded_at"].date().isoformat(),
                 "reviewStatus": d["review_status"],
+                "checkedBy": d["checked_by_ref"],
+                "checkedByName": d["checked_by_name"],
+                "checkedAt": d["checked_at"].date().isoformat()
+                if d["checked_at"]
+                else None,
                 "reviewNote": d["review_note"],
                 "reviewedBy": d["reviewed_by_ref"],
                 "reviewedAt": d["reviewed_at"].date().isoformat()
@@ -1782,7 +1787,8 @@ async def download_document(doc_id: uuid.UUID, session: Db, principal: Can_site_
 async def _doc_or_404(session, doc_id: uuid.UUID):
     doc = await _row(
         session,
-        "SELECT id, review_status, withdrawn_at, uploaded_by_ref FROM compliance_documents "
+        "SELECT id, review_status, withdrawn_at, uploaded_by_ref, checked_at "
+        "FROM compliance_documents "
         "WHERE id = :id",
         {"id": doc_id},
     )
@@ -1801,11 +1807,20 @@ async def _review(session, principal, doc_id, new_status: str, note: str | None)
     if (
         new_status == "verified"
         and doc["uploaded_by_ref"] == by_ref
-        and await block_self_approval(session)
+        and block_self_approval(principal)
     ):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             "you uploaded this document — someone else must verify it",
+        )
+    # Reviewed first, then accepted / rejected (0029). The uploader may still
+    # reject their own upload directly: that only takes it back.
+    if doc["checked_at"] is None and (
+        new_status == "verified" or doc["uploaded_by_ref"] != by_ref
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "mark the document reviewed first, then accept or reject it",
         )
     await session.execute(
         text(
@@ -1827,6 +1842,41 @@ async def _review(session, principal, doc_id, new_status: str, note: str | None)
     )
     await session.commit()
     return {"id": str(doc_id), "reviewStatus": new_status}
+
+
+@router.post("/compliance-documents/{doc_id}/mark-reviewed")
+async def mark_document_reviewed(
+    doc_id: uuid.UUID, session: Db, principal: Can_document_review
+):
+    """Unlocks accept / reject, which the same person may then do. Not for the
+    uploader, unless they are an Admin."""
+    doc = await _doc_or_404(session, doc_id)
+    by_ref, by_name = _actor(principal)
+    if (
+        doc["uploaded_by_ref"] == by_ref
+        and block_self_approval(principal)
+    ):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "you uploaded this document — someone else must review it",
+        )
+    marked = await session.execute(
+        text(
+            "UPDATE compliance_documents SET checked_by_ref = :ref, "
+            "checked_by_name = :name, checked_at = now() WHERE id = :id "
+            "AND review_status = 'pending' AND withdrawn_at IS NULL "
+            "AND checked_at IS NULL"
+        ),
+        {"ref": by_ref, "name": by_name, "id": doc_id},
+    )
+    if marked.rowcount == 0:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "only a pending document that is not yet reviewed can be marked reviewed",
+        )
+    await _audit(session, principal, "compliance_documents", doc_id, "review")
+    await session.commit()
+    return {"id": str(doc_id), "checkedBy": by_ref}
 
 
 @router.post("/compliance-documents/{doc_id}/verify")

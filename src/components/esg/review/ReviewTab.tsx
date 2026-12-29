@@ -16,7 +16,8 @@ import { ReviewQueue, useReviewQueue } from "../sites/ReviewQueue";
 
 /**
  * Review (plan Phase 4.1): one place to check what others submitted.
- * One step, decided 2026-11-25 — documents: verify / reject; monthly data:
+ * Documents: mark reviewed, then accept / reject (same person may do both,
+ * the uploader only if Admin; 2026-12-29). Monthly data, one step by default:
  * approve / return. Maker-checker (always on): the person who submitted a
  * month cannot approve it — a second person must.
  */
@@ -50,7 +51,7 @@ export function ReviewTab() {
           <h2 className="text-[16px] font-semibold tracking-tight">Review</h2>
           <p className="text-[12px] text-muted-foreground">
             {view === "documents"
-              ? "Uploaded legal documents waiting to be verified or rejected, longest waiting first."
+              ? "Uploaded legal documents, longest waiting first. Mark each one reviewed, then accept or reject it."
               : "Monthly data submitted in the ESG Data Portal, waiting for review / approval. Only approved months count in reports."}
           </p>
         </div>
@@ -181,8 +182,8 @@ function MonthlyReviewCard({
   const [reason, setReason] = useState("");
   const waiting = entry.submittedAt ? Math.max(0, daysSince(entry.submittedAt)) : 0;
   const { access } = useEsg();
-  // maker-checker: the submitter cannot approve their own month
-  const mine = !!access.me && entry.submittedBy === access.me;
+  // maker-checker: the submitter cannot approve their own month (an Admin may)
+  const mine = !!access.me && access.role !== "admin" && entry.submittedBy === access.me;
 
   const run = async (kind: "approve" | "return") => {
     setBusy(kind);

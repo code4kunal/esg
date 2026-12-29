@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 from conftest import seed_role, seed_user
-from test_site_setup import API, PW, _admin, _login
+from test_site_setup import API, PW, _admin, _login, _person
 
 URL = f"{API}/masters/alert-settings"
 
@@ -91,12 +91,44 @@ async def test_uploader_cannot_verify_own_document(async_client, db_conn):
     d1 = (await async_client.post(f"{API}/site-compliances/{sc}/documents", headers=h, json=doc)).json()["id"]
     d2 = (await async_client.post(f"{API}/site-compliances/{sc}/documents", headers=h, json=doc)).json()["id"]
 
-    # Always enforced: the uploader cannot verify their own document, even with
-    # the old switch sent as off; a second person can.
+    # An uploader who is not an Admin cannot review or accept their own document,
+    # even with the old switch sent as off; a second person can.
     assert (await async_client.put(URL, headers=h, json={"blockSelfApproval": False})).status_code == 200
-    assert (await async_client.post(f"{API}/compliance-documents/{d1}/verify", headers=h)).status_code == 403
+    own = await _person(async_client, db_conn, "own.reviewer", "legal_head")
+    with db_conn.cursor() as cur:
+        cur.execute(
+            "UPDATE compliance_documents SET uploaded_by_ref = 'own.reviewer' WHERE id = %s",
+            (d1,),
+        )
+    resp = await async_client.post(f"{API}/compliance-documents/{d1}/verify", headers=own)
+    assert resp.status_code == 403 and "you uploaded" in resp.text
     checker = await _admin(async_client, db_conn, "esg.checker")
-    assert (await async_client.post(f"{API}/compliance-documents/{d1}/verify", headers=checker)).status_code == 200
+    # Reviewed first, then accepted — by the same second person.
+    doc_url = f"{API}/compliance-documents/{d1}"
+    assert (await async_client.post(f"{doc_url}/verify", headers=checker)).status_code == 409
+    resp = await async_client.post(f"{doc_url}/reject", headers=checker, json={"reason": "x"})
+    assert resp.status_code == 409
+    resp = await async_client.post(f"{doc_url}/mark-reviewed", headers=own)
+    assert resp.status_code == 403 and "you uploaded" in resp.text
+    assert (await async_client.post(f"{doc_url}/mark-reviewed", headers=checker)).status_code == 200
+    assert (await async_client.post(f"{doc_url}/mark-reviewed", headers=checker)).status_code == 409
+    seen = next(d for d in (await _state(async_client, h))["documents"] if d["id"] == d1)
+    assert (seen["reviewStatus"], seen["checkedBy"]) == ("pending", "esg.checker")
+    # reviewed does not let the uploader accept it themselves
+    assert (await async_client.post(f"{doc_url}/verify", headers=own)).status_code == 403
+    assert (await async_client.post(f"{doc_url}/verify", headers=checker)).status_code == 200
+    # Another upload: reviewed, then rejected by the same person.
+    d3 = (await async_client.post(f"{API}/site-compliances/{sc}/documents", headers=h, json=doc)).json()["id"]
+    url3 = f"{API}/compliance-documents/{d3}"
+    assert (await async_client.post(f"{url3}/mark-reviewed", headers=checker)).status_code == 200
+    resp = await async_client.post(f"{url3}/reject", headers=checker, json={"reason": "blurred"})
+    assert resp.status_code == 200, resp.text
+    # An Admin does it all on their own upload — still reviewed first.
+    d4 = (await async_client.post(f"{API}/site-compliances/{sc}/documents", headers=h, json=doc)).json()["id"]
+    url4 = f"{API}/compliance-documents/{d4}"
+    assert (await async_client.post(f"{url4}/verify", headers=h)).status_code == 409
+    assert (await async_client.post(f"{url4}/mark-reviewed", headers=h)).status_code == 200
+    assert (await async_client.post(f"{url4}/verify", headers=h)).status_code == 200
     # Rejecting your own upload is still allowed (it is a withdrawal, not an approval).
     resp = await async_client.post(
         f"{API}/compliance-documents/{d2}/reject", headers=h, json={"reason": "wrong file"}

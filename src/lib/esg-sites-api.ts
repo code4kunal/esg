@@ -317,6 +317,10 @@ export function useApiSitesWorkflow(enabled: boolean): SitesWorkflow {
             expiryDate: d.expiryDate || null,
           });
         }),
+      markDocumentReviewed: (docId) =>
+        write(async () => {
+          await esgApi.post(`/compliance-documents/${docId}/mark-reviewed`);
+        }),
       verifyDocument: (docId) =>
         write(async () => {
           await esgApi.post(`/compliance-documents/${docId}/verify`);

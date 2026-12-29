@@ -7,9 +7,9 @@ water, solar, training hours…) once per month:
     submitted / approved --return(reason)--> returned --save/submit--> submitted
 
 Approval is one step (decided 2026-11-25); Setup can turn on two-step review.
-Maker-checker is always enforced (2026-12-07): whoever submitted a month cannot
-review or approve it, and in two-step mode the reviewer cannot also approve it.
-"selfApproved" stays in the JSON for months approved before that. Reports use
+Maker-checker: whoever submitted a month cannot review or approve it, and in
+two-step mode the reviewer cannot also approve it — except an Admin, who may do
+all of it (2026-12-29); such a month is marked "selfApproved". Reports use
 approved months only.
 
 Indicators are the indicator_definitions master (applies_to = 'site').
@@ -429,7 +429,7 @@ async def approve_month(
         "SELECT submitted_by_ref, reviewed_by_ref FROM esg_site_monthly WHERE id = :id",
         {"id": uuid.UUID(entry["id"])},
     )
-    if who["submitted_by_ref"] == principal.username and await block_self_approval(session):
+    if who["submitted_by_ref"] == principal.username and block_self_approval(principal):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             "you submitted this month — someone else must approve it",
@@ -437,7 +437,7 @@ async def approve_month(
     if (
         two_step
         and who["reviewed_by_ref"] == principal.username
-        and await block_self_approval(session)
+        and block_self_approval(principal)
     ):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
@@ -495,7 +495,7 @@ async def review_month(
             {"id": uuid.UUID(entry["id"])},
         )
     )["submitted_by_ref"]
-    if submitted_by == principal.username and await block_self_approval(session):
+    if submitted_by == principal.username and block_self_approval(principal):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             "you submitted this month — someone else must review it",

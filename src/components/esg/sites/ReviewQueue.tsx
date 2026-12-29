@@ -97,8 +97,8 @@ export function ReviewQueue({
                     </span>
                   </span>
                   <span className="hidden shrink-0 text-right text-[11.5px] text-muted-foreground sm:block">
-                    {r.doc.uploadedBy === actor.id
-                      ? "You — someone else verifies"
+                    {r.doc.uploadedBy === actor.id && !actor.canReviewOwn
+                      ? "You — someone else reviews"
                       : r.doc.uploadedByName || personName(r.doc.uploadedBy)}
                     <span className="block">{fmtDate(r.doc.uploadedAt.slice(0, 10))}</span>
                   </span>
@@ -111,7 +111,11 @@ export function ReviewQueue({
                     {r.waitingDays === 0 ? "today" : `${r.waitingDays}d waiting`}
                   </span>
                   <span className="flex shrink-0 items-center text-[12px] font-medium text-primary">
-                    {actor.canVerify && r.doc.uploadedBy !== actor.id ? "Review" : "Open"}
+                    {actor.canVerify && (r.doc.uploadedBy !== actor.id || actor.canReviewOwn)
+                      ? r.doc.checkedAt
+                        ? "Accept / reject"
+                        : "Review"
+                      : "Open"}
                     <ChevronRight className="h-4 w-4" aria-hidden />
                   </span>
                 </button>
