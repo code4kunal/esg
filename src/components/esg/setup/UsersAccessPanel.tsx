@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, KeyRound, Loader2, Plus, X } from "lucide-react";
+import { ChevronDown, ChevronRight, KeyRound, Loader2, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
@@ -9,6 +19,7 @@ import type { SiteOpsPerson } from "@/lib/esg-siteops";
 import {
   addAccessUser,
   addGrant,
+  deleteAccessUser,
   getAccessOptions,
   grantScope,
   listAccessUsers,
@@ -37,6 +48,7 @@ export function UsersAccessPanel() {
   const [adding, setAdding] = useState(false);
   const [grantFor, setGrantFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState<AccessUser | null>(null);
   const [showRoles, setShowRoles] = useState(false);
 
   const load = useCallback(async () => {
@@ -196,6 +208,16 @@ export function UsersAccessPanel() {
                       }
                     />
                   </label>
+                  <button
+                    type="button"
+                    disabled={busy || u.id === me}
+                    title={u.id === me ? "You cannot delete yourself" : "Delete from ESG"}
+                    aria-label={`Delete ${u.name} from ESG`}
+                    onClick={() => setDeleting(u)}
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
                 {grantFor === u.id && (
                   <div className="mt-3 rounded-lg border">
@@ -227,6 +249,31 @@ export function UsersAccessPanel() {
             What each role can do
           </button>
           {showRoles && <RolesTable opts={opts} />}
+
+          <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete {deleting?.name} from ESG?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  All their ESG roles are removed and they can no longer sign in. What they uploaded
+                  or approved stays on record. To bring them back, use Give access again. Their
+                  SiteOps account is not touched.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  onClick={() => {
+                    const u = deleting;
+                    if (u) void run(() => deleteAccessUser(u.id), `${u.name} deleted from ESG`);
+                  }}
+                >
+                  Delete
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </>
       )}
     </PanelCard>

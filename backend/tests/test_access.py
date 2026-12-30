@@ -256,3 +256,124 @@ async def test_site_limits(async_client, db_conn, ea_platform_spy):
     # the admin still sees both
     st = (await async_client.get(f"{API}/site-setup/state", headers=h)).json()
     assert {s["id"] for s in st["sites"]} == {a, b}
+
+
+async def _give(client, h, email, sid, **extra):
+    return await client.post(
+        f"{API}/access/users",
+        headers=h,
+        json={
+            "email": email,
+            "name": "Priya Nair",
+            "siteopsUserId": sid,
+            "roleKey": "mis_head",
+            **extra,
+        },
+    )
+
+
+async def _listed(client, h) -> dict[str, dict]:
+    body = (await client.get(f"{API}/access/users", headers=h)).json()
+    return {u["id"]: u for u in body["users"]}
+
+
+@pytest.mark.asyncio
+async def test_same_person_with_a_new_email(async_client, db_conn, ea_platform_spy):
+    """The email was changed in SiteOps: giving access used to fail with
+    "constraint violation" because the old account holds the SiteOps id."""
+    h = await _admin(async_client, db_conn)
+    old = (await _give(async_client, h, "priya.n@transvolt.in", "so-42")).json()
+    await async_client.patch(
+        f"{API}/access/users/{old['id']}", headers=h, json={"active": False}
+    )
+    await async_client.delete(
+        f"{API}/access/users/{old['id']}/grants/{old['grants'][0]['id']}", headers=h
+    )
+    resp = await _give(async_client, h, "priya.nair@transvolt.in", "so-42")
+    assert resp.status_code == 201, resp.text
+    new = resp.json()
+    assert (new["id"], new["username"], new["active"]) == (
+        old["id"],
+        "priya.nair",
+        True,
+    )
+    assert await _exchange(async_client) is not None
+
+    # two live accounts for one person → told which one, not a database error
+    other = (await _give(async_client, h, "p.nair@transvolt.in", None)).json()
+    resp = await _give(async_client, h, "p.nair@transvolt.in", "so-42")
+    assert resp.status_code == 409 and "priya.nair@transvolt.in" in resp.text
+    # …and once that one is deleted it works
+    await async_client.delete(f"{API}/access/users/{new['id']}", headers=h)
+    resp = await _give(
+        async_client, h, "p.nair@transvolt.in", "so-42", roleKey="ohs_officer"
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["id"] == other["id"]
+    assert resp.json()["siteopsUserId"] == "so-42"
+
+
+@pytest.mark.asyncio
+async def test_sign_in_after_email_change(async_client, db_conn, ea_platform_spy):
+    import httpx
+
+    h = await _admin(async_client, db_conn)
+    old = (await _give(async_client, h, "priya.n@transvolt.in", "so-42")).json()
+    ea_platform_spy.return_value = httpx.Response(
+        200, json={"data": {"id": "so-42", "email": "priya.nair@transvolt.in"}}
+    )
+    ph = await _exchange(async_client)
+    assert ph is not None
+    me = (await async_client.get(f"{API}/auth/whoami", headers=ph)).json()
+    assert me["username"] == "priya.nair"
+    # a deleted person cannot come back through a new email
+    await async_client.delete(f"{API}/access/users/{old['id']}", headers=h)
+    ea_platform_spy.return_value = httpx.Response(
+        200,
+        json={
+            "data": {
+                "id": "so-42",
+                "email": "priya.new@transvolt.in",
+                "permissions_by_resource": {"esg_sites": ["read"]},
+            }
+        },
+    )
+    assert await _exchange(async_client) is None
+
+
+@pytest.mark.asyncio
+async def test_delete_and_give_access_again(async_client, db_conn, ea_platform_spy):
+    h = await _admin(async_client, db_conn)
+    me = (await async_client.get(f"{API}/access/users", headers=h)).json()["me"]
+    user = (await _give(async_client, h, "priya.nair@transvolt.in", "so-42")).json()
+    url = f"{API}/access/users/{user['id']}"
+    ph = await _exchange(async_client)
+
+    # not yourself, and only with access.manage
+    assert (
+        await async_client.delete(f"{API}/access/users/{me}", headers=h)
+    ).status_code == 409
+    assert (await async_client.delete(url, headers=ph)).status_code == 403
+
+    resp = await async_client.delete(url, headers=h)
+    assert resp.status_code == 200, resp.text
+    assert user["id"] not in await _listed(async_client, h)
+    # an open session ends at once, and signing in again is refused
+    assert (await async_client.get(f"{API}/auth/whoami", headers=ph)).status_code == 401
+    assert await _exchange(async_client) is None
+    with db_conn.cursor() as cur:
+        cur.execute(
+            "SELECT previous_status, reason FROM audit_trail "
+            "WHERE record_id = %s AND action = 'delete'",
+            (user["id"],),
+        )
+        assert cur.fetchone() == ("mis_head", "priya.nair@transvolt.in")
+
+    # give access again: back with only the new role
+    resp = await _give(
+        async_client, h, "priya.nair@transvolt.in", "so-42", roleKey="ohs_officer"
+    )
+    assert resp.status_code == 201, resp.text
+    assert [g["roleKey"] for g in resp.json()["grants"]] == ["ohs_officer"]
+    assert user["id"] in await _listed(async_client, h)
+    assert await _exchange(async_client) is not None

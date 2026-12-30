@@ -16,6 +16,8 @@ means no row, i.e. 403 everywhere.
     POST   /access/users/{id}/grants           add another role / scope
     DELETE /access/users/{id}/grants/{grant}   remove one
     PATCH  /access/users/{id}                  switch the account on / off
+    DELETE /access/users/{id}                  delete: every role goes, no sign-in,
+                                               off the list; adding them again restores it
 """
 
 from __future__ import annotations
@@ -130,7 +132,10 @@ async def _users(session: AsyncSession, user_id: uuid.UUID | None = None) -> lis
             await session.execute(
                 text(
                     "SELECT id, username, display_name, email, siteops_user_id, active "
-                    "FROM esg_users WHERE (CAST(:id AS uuid) IS NULL OR id = :id) "
+                    "FROM esg_users u WHERE id = :id OR (CAST(:id AS uuid) IS NULL "
+                    # switched off and no role left = deleted, so not listed
+                    "AND (active OR EXISTS (SELECT 1 FROM user_access_roles g "
+                    "  WHERE g.user_id = u.id))) "
                     "ORDER BY lower(display_name)"
                 ),
                 {"id": user_id},
@@ -394,6 +399,7 @@ async def add_user(body: UserIn, session: Db, principal: Can_manage) -> dict:
             status.HTTP_422_UNPROCESSABLE_ENTITY, "a valid email is needed"
         )
     username = email.split("@")[0]
+    sid = (body.siteops_user_id or "").strip() or None
     row = (
         (
             await session.execute(
@@ -404,20 +410,50 @@ async def add_user(body: UserIn, session: Db, principal: Can_manage) -> dict:
         .mappings()
         .first()
     )
-    if row is not None:
-        if row["email"] and row["email"].lower() != email:
+    if row is not None and row["email"] and row["email"].lower() != email:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"another ESG account already uses the sign-in name '{username}'",
+        )
+    # The same SiteOps person under another email (it was changed in SiteOps):
+    # one person, one account.
+    same = (
+        (
+            await session.execute(
+                text(
+                    "SELECT id, email, username, active FROM esg_users "
+                    "WHERE siteops_user_id = :sid"
+                ),
+                {"sid": sid},
+            )
+        )
+        .mappings()
+        .first()
+        if sid
+        else None
+    )
+    if same is not None and row is None:
+        row = same  # carry the account over to the new email
+    elif same is not None and row is not None and same["id"] != row["id"]:
+        if same["active"]:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
-                f"another ESG account already uses the sign-in name '{username}'",
+                "this person already has an ESG account as "
+                f"{same['email'] or same['username']} — delete that one first",
             )
+        await session.execute(
+            text("UPDATE esg_users SET siteops_user_id = NULL WHERE id = :id"),
+            {"id": same["id"]},
+        )
+    if row is not None:
         user_id = row["id"]
         await session.execute(
             text(
-                "UPDATE esg_users SET active = true, email = :e, "
+                "UPDATE esg_users SET active = true, username = :u, email = :e, "
                 "siteops_user_id = COALESCE(siteops_user_id, :sid), updated_at = now() "
                 "WHERE id = :id"
             ),
-            {"id": user_id, "e": email, "sid": body.siteops_user_id},
+            {"id": user_id, "u": username, "e": email, "sid": sid},
         )
     else:
         user_id = (
@@ -433,7 +469,7 @@ async def add_user(body: UserIn, session: Db, principal: Can_manage) -> dict:
                     "pw": hash_password(secrets.token_urlsafe(32)),
                     "dn": body.name.strip(),
                     "e": email,
-                    "sid": body.siteops_user_id,
+                    "sid": sid,
                 },
             )
         ).scalar_one()
@@ -495,6 +531,40 @@ async def remove_grant(
     )
     await session.commit()
     return await _one(session, user_id)
+
+
+@router.delete("/users/{user_id}")
+async def delete_user(user_id: uuid.UUID, session: Db, principal: Can_manage) -> dict:
+    """Delete a person from ESG. The account row stays (uploads, approvals and
+    the audit trail point at it) but has no role, cannot sign in and is not
+    listed. Giving them access again brings it back."""
+    before = await _one(session, user_id)
+    if user_id == principal.user_id:
+        raise HTTPException(status.HTTP_409_CONFLICT, "you cannot delete yourself")
+    if (await _active_admins(session)) - {user_id} == set():
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "ESG must keep at least one Admin"
+        )
+    await session.execute(
+        text("DELETE FROM user_access_roles WHERE user_id = :id"), {"id": user_id}
+    )
+    await _sync_legacy(session, user_id, principal.user_id)
+    await session.execute(
+        text("UPDATE esg_users SET active = false, updated_at = now() WHERE id = :id"),
+        {"id": user_id},
+    )
+    await write_audit_trail(
+        session,
+        principal=principal,
+        record_type="access",
+        record_id=user_id,
+        action="delete",
+        previous_status=", ".join(g["roleKey"] for g in before["grants"]) or "no role",
+        new_status="deleted",
+        reason=before["email"] or before["username"],
+    )
+    await session.commit()
+    return {"deleted": str(user_id)}
 
 
 @router.patch("/users/{user_id}")

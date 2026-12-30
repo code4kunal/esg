@@ -62,6 +62,10 @@ export const removeGrant = (userId: string, grantId: string) =>
 export const setUserActive = (userId: string, active: boolean) =>
   esgApi.patch<AccessUser>(`/access/users/${userId}`, { active });
 
+/** Every role goes and they cannot sign in; adding them again restores the account. */
+export const deleteAccessUser = (userId: string) =>
+  esgApi.del<{ deleted: string }>(`/access/users/${userId}`);
+
 /** "All sites", "Project: MBMT" or "Site: Dhule". */
 export function grantScope(g: AccessGrant): string {
   if (g.siteRef) return `Site: ${g.siteName ?? g.siteRef}`;
