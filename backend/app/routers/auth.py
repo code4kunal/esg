@@ -123,6 +123,27 @@ async def microsoft_exchange(
         .mappings()
         .first()
     )
+    siteops_id = me.get("id") or me.get("user_id") or me.get("sub")
+    if row is None and siteops_id is not None:
+        # Same SiteOps person, email changed since: their account moves with them.
+        row = (
+            (
+                await session.execute(
+                    text("SELECT id, active FROM esg_users WHERE siteops_user_id = :s"),
+                    {"s": str(siteops_id)},
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if row is not None and row["active"]:
+            await session.execute(
+                text(
+                    "UPDATE esg_users SET username = :u, email = :e, "
+                    "updated_at = now() WHERE id = :id"
+                ),
+                {"u": username, "e": email, "id": row["id"]},
+            )
     if row is not None and not row["active"]:
         # switched off in Setup → Users & access: that wins over SiteOps
         raise HTTPException(
